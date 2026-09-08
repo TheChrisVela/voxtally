@@ -13,13 +13,9 @@ import kotlinx.coroutines.TimeoutCancellationException
 import java.util.UUID
 import kotlin.math.floor
 
-// ML Kit imports
-import com.google.mlkit.genai.prompt.Generation
-import com.google.mlkit.genai.prompt.SystemInstruction
-import com.google.mlkit.genai.prompt.TextPart
-import com.google.mlkit.genai.prompt.generateContentRequest
-
-class GameViewModel : ViewModel() {
+class GameViewModel(
+    private val commandParser: CommandParser = CommandParserProvider.create()
+) : ViewModel() {
 
     companion object {
         private const val TAG = "GameViewModel"
@@ -29,8 +25,6 @@ class GameViewModel : ViewModel() {
     val state: StateFlow<GameState> = _state.asStateFlow()
 
     private val stateHistory = ArrayDeque<GameState>()
-
-    private val generativeModel = Generation.getClient()
 
     fun processIntent(intent: GameIntent) {
         when (intent) {
@@ -67,111 +61,43 @@ class GameViewModel : ViewModel() {
 
         viewModelScope.launch {
             try {
-                withTimeout(15_000L) {
-                    val currentPlayers = _state.value.players
-                    val playerMappings = currentPlayers.mapIndexed { idx, p -> "P${idx + 1}=${p.name}" }.joinToString(", ")
-                    
-                    val systemPrompt = """
-                        You are a MTG life tracker DSL compiler.
-                        Output ONLY raw DSL lines. NEVER output markdown, bullets, or conversational text.
+                val currentPlayers = _state.value.players
+                val actionsAccumulator = mutableListOf<MtgAction>()
+                var rawDetails = ""
+                var hasError: String? = null
 
-                        DSL format: ACT|TGT|VAL
-                        Actions:
-                        - DMG: Damage or lose life
-                        - GN: Gain life
-                        - SET: Set life total directly
-                        - HLV: Halve life
-                        - DBL: Double life
-                        - PSN: Poison counters (NEVER use CMD for poison)
-                        - CMD: Commander combat damage only
-
-                        Targets: S (speaker), OPP (opponents), ALL, P1..Pn.
-                        Speaker is S ($speakerName). Players: $playerMappings.
-
-                        Examples:
-                        Command: "Chris has 3 poison counters"
-                        DSL: PSN|P1|3
-
-                        Command: "I take 3 damage"
-                        DSL: DMG|S|3
-
-                        Command: "I gain 5 life"
-                        DSL: GN|S|5
-
-                        Command: "Set everyone's life to 2"
-                        DSL: SET|ALL|2
-
-                        Command: "Set Chris's life to 20"
-                        DSL: SET|P1|20
-
-                        Command: "Halve my life"
-                        DSL: HLV|S
-
-                        Command: "Double Sarah's life"
-                        DSL: DBL|P2
-
-                        Command: "Give Mike 2 poison"
-                        DSL: PSN|P3|2
-
-                        Command: "Sarah takes 4 commander damage from me"
-                        DSL: CMD|P2|4
-
-                        Command: "Each opponent loses 1"
-                        DSL: DMG|OPP|1
-                    """.trimIndent()
-
-                    val baseRequest = generateContentRequest(
-                        SystemInstruction(systemPrompt), 
-                        TextPart("Command: \"$text\"\nDSL:")
-                    ) {
-                        temperature = 0.0f
-                        maxOutputTokens = 64
-                    }
-
-                    val parser = DslStreamParser(currentPlayers, speakerName)
-                    val rawDslBuilder = StringBuilder()
-                    val actionsAccumulator = mutableListOf<MtgAction>()
-
-                    generativeModel.generateContentStream(baseRequest)
-                        .collect { chunk ->
-                            val chunkText = chunk.candidates.firstOrNull()?.text.orEmpty()
-                            if (chunkText.isNotEmpty()) {
-                                rawDslBuilder.append(chunkText)
-                                val newActions = parser.processChunk(chunkText)
-                                for (action in newActions) {
-                                    actionsAccumulator.add(action)
-                                    applyAction(action, speakerName)
-                                }
+                commandParser.parse(text, speakerName, currentPlayers)
+                    .collect { event ->
+                        when (event) {
+                            is CommandParserEvent.Action -> {
+                                actionsAccumulator.add(event.action)
+                                applyAction(event.action, speakerName)
+                            }
+                            is CommandParserEvent.Finished -> {
+                                rawDetails = event.rawDetails
+                            }
+                            is CommandParserEvent.Error -> {
+                                hasError = event.message
                             }
                         }
-
-                    // Flush any remaining completed token
-                    val finalActions = parser.finish()
-                    for (action in finalActions) {
-                        actionsAccumulator.add(action)
-                        applyAction(action, speakerName)
                     }
 
-                    val fullDsl = rawDslBuilder.toString().trim()
-                    if (actionsAccumulator.isNotEmpty()) {
-                        val logText = formatLog(actionsAccumulator, fullDsl, text, speakerName)
-                        Log.d(TAG, logText)
-                        _state.update { it.copy(isLoading = false, lastLog = logText) }
-                    } else {
-                        // Revert undo snapshot since no action was taken
-                        if (stateHistory.isNotEmpty()) stateHistory.removeLast()
-                        processIntent(GameIntent.ShowError("Could not recognize command from \"$text\"."))
-                    }
+                if (hasError != null && actionsAccumulator.isEmpty()) {
+                    if (stateHistory.isNotEmpty()) stateHistory.removeLast()
+                    processIntent(GameIntent.ShowError(hasError ?: "Unknown error"))
+                } else if (actionsAccumulator.isNotEmpty()) {
+                    val logText = formatLog(actionsAccumulator, rawDetails, text, speakerName)
+                    Log.d(TAG, logText)
+                    _state.update { it.copy(isLoading = false, lastLog = logText) }
+                } else {
+                    if (stateHistory.isNotEmpty()) stateHistory.removeLast()
+                    processIntent(GameIntent.ShowError("Could not recognize command from \"$text\"."))
                 }
-            } catch (e: TimeoutCancellationException) {
-                if (stateHistory.isNotEmpty()) stateHistory.removeLast()
-                Log.e(TAG, "Model timed out after 15s", e)
-                processIntent(GameIntent.ShowError("Model timed out. Try a simpler phrase."))
             } catch (e: Exception) {
                 if (stateHistory.isNotEmpty()) stateHistory.removeLast()
                 e.printStackTrace()
-                Log.e(TAG, "Model error: ${e.message}", e)
-                processIntent(GameIntent.ShowError("Model Error: ${e.message}"))
+                Log.e(TAG, "Parser error: ${e.message}", e)
+                processIntent(GameIntent.ShowError("Parser Error: ${e.message}"))
             }
         }
     }

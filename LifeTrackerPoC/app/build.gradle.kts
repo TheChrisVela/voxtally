@@ -21,6 +21,19 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+
+    flavorDimensions += "engine"
+    productFlavors {
+        create("llm") {
+            dimension = "engine"
+            manifestPlaceholders["appLabel"] = "MTG LLM"
+        }
+        create("deterministic") {
+            dimension = "engine"
+            applicationIdSuffix = ".fast"
+            manifestPlaceholders["appLabel"] = "MTG Fast"
+        }
+    }
     
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -85,5 +98,6 @@ dependencies {
   
   // Added for LifeTracker PoC
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-  implementation(libs.mlkit.genai.prompt)
+  "llmImplementation"(libs.mlkit.genai.prompt)
+  "deterministicImplementation"("com.alphacephei:vosk-android:0.3.47")
 }
