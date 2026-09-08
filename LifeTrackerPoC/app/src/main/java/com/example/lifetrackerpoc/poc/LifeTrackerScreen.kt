@@ -4,13 +4,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -141,12 +144,15 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(state.players) { player ->
+                    val isSelected = activeSpeaker == player.name
+                    val isThisPlayerListening = isListening && isSelected
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
                             .clickable(enabled = !state.isLoading) {
-                                if (isListening && activeSpeaker == player.name) {
+                                if (isListening && isSelected) {
                                     speechEngine.stopListening()
                                 } else {
                                     if (isListening) {
@@ -167,31 +173,85 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                     }
                                 }
                             },
+                        border = if (isSelected) BorderStroke(2.5.dp, if (isThisPlayerListening) Color(0xFFBA1A1A) else MaterialTheme.colorScheme.primary) else null,
                         colors = CardDefaults.cardColors(
-                            containerColor = if (activeSpeaker == player.name) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
                         )
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(16.dp),
-                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(player.name, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${player.life}", fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                            if (player.poison > 0) {
-                                Text("☠ ${player.poison} Poison", fontSize = 14.sp, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                            }
-                            if (player.commanderDamage.isNotEmpty()) {
-                                val totalCmdrDmg = player.commanderDamage.values.sum()
-                                Text("⚔ $totalCmdrDmg Cmdr Dmg", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val isThisPlayerListening = isListening && activeSpeaker == player.name
                             Text(
-                                text = if (isThisPlayerListening) "🔴 Listening..." else "Tap to speak",
-                                fontSize = 12.sp,
-                                color = if (isThisPlayerListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                fontWeight = if (isThisPlayerListening) FontWeight.Bold else FontWeight.Normal
+                                text = player.name,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Text(
+                                text = "${player.life}",
+                                fontSize = 44.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+
+                            val hasPoison = player.poison > 0
+                            val hasCmdrDmg = player.commanderDamage.isNotEmpty()
+
+                            if (hasPoison || hasCmdrDmg) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (hasPoison) {
+                                        Surface(
+                                            color = if (isSelected) Color(0xFFFFDAD6) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "☠ ${player.poison}",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) Color(0xFF93000A) else MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    if (hasCmdrDmg) {
+                                        val totalCmdrDmg = player.commanderDamage.values.sum()
+                                        Surface(
+                                            color = if (isSelected) Color(0xFFCCE8EA) else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "⚔ $totalCmdrDmg",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) Color(0xFF004F58) else MaterialTheme.colorScheme.tertiary,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+
+                            val statusText = if (isThisPlayerListening) "🔴 Listening..." else "Tap to speak"
+                            val statusColor = when {
+                                isThisPlayerListening -> Color(0xFFBA1A1A)
+                                isSelected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                            Text(
+                                text = statusText,
+                                fontSize = 11.sp,
+                                color = statusColor,
+                                fontWeight = if (isThisPlayerListening || isSelected) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
