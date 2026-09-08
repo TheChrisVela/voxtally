@@ -1,11 +1,38 @@
 package com.example.lifetrackerpoc.poc
 
+data class PlayerColorTheme(
+    val primary: Long,
+    val container: Long,
+    val onContainer: Long
+)
+
+// Vibrant, accessible player colors strictly excluding Toxic Green (reserved for poison)
+val AVAILABLE_PLAYER_COLORS = listOf(
+    // 1. Electric Blue
+    PlayerColorTheme(primary = 0xFF0288D1L, container = 0xFFE1F5FEL, onContainer = 0xFF01579BL),
+    // 2. Royal Purple
+    PlayerColorTheme(primary = 0xFF7B1FA2L, container = 0xFFF3E5F5L, onContainer = 0xFF4A148CL),
+    // 3. Vibrant Orange
+    PlayerColorTheme(primary = 0xFFF57C00L, container = 0xFFFFF3E0L, onContainer = 0xFFE65100L),
+    // 4. Crimson / Red
+    PlayerColorTheme(primary = 0xFFD32F2FL, container = 0xFFFFEBEEL, onContainer = 0xFFB71C1CL),
+    // 5. Magenta / Deep Pink
+    PlayerColorTheme(primary = 0xFFC2185BL, container = 0xFFFCE4ECL, onContainer = 0xFF880E4FL),
+    // 6. Indigo
+    PlayerColorTheme(primary = 0xFF303F9FL, container = 0xFFE8EAF6L, onContainer = 0xFF1A237EL),
+    // 7. Teal
+    PlayerColorTheme(primary = 0xFF00897BL, container = 0xFFE0F2F1L, onContainer = 0xFF004D40L),
+    // 8. Amber / Gold
+    PlayerColorTheme(primary = 0xFFFFA000L, container = 0xFFFFF8E1L, onContainer = 0xFFFF6F00L)
+)
+
 data class Player(
     val id: String,
     val name: String,
     val life: Int = 40,
     val poison: Int = 0,
-    val commanderDamage: Map<String, Int> = emptyMap() // sourcePlayerId -> amount
+    val commanderDamage: Map<String, Int> = emptyMap(), // sourcePlayerId -> amount
+    val colorArgb: Long = 0xFF0288D1L
 )
 
 data class GameState(

@@ -9,7 +9,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -206,12 +208,22 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                             verticalArrangement = Arrangement.SpaceBetween,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = player.name,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .background(Color(player.colorArgb), CircleShape)
+                                )
+                                Text(
+                                    text = player.name,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                             Text(
                                 text = "${player.life}",
@@ -232,29 +244,34 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                 ) {
                                     if (hasPoison) {
                                         Surface(
-                                            color = if (isSelected) Color(0xFFFFDAD6) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                            color = Color(0xFFD7F5DC), // Dedicated Toxic Green (distinct from all player colors)
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
                                                 text = "☠ ${player.poison}",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color(0xFF93000A) else MaterialTheme.colorScheme.error,
+                                                color = Color(0xFF1B5E20),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
                                     activeCmdrEntries.forEach { (sourceId, dmg) ->
-                                        val sourceName = state.players.firstOrNull { it.id == sourceId }?.name ?: "Cmdr"
+                                        val sourcePlayer = state.players.firstOrNull { it.id == sourceId }
+                                        val sourceName = sourcePlayer?.name ?: "Cmdr"
+                                        val theme = AVAILABLE_PLAYER_COLORS.firstOrNull { it.primary == sourcePlayer?.colorArgb }
+                                        val chipBg = theme?.let { Color(it.container) } ?: Color(0xFFCCE8EA)
+                                        val chipText = theme?.let { Color(it.onContainer) } ?: Color(0xFF004F58)
+
                                         Surface(
-                                            color = if (isSelected) Color(0xFFCCE8EA) else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                                            color = chipBg,
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
                                                 text = "⚔ $sourceName: $dmg",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color(0xFF004F58) else MaterialTheme.colorScheme.tertiary,
+                                                color = chipText,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -382,7 +399,13 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                         )
                     } else {
                         activeEntries.forEach { (sourceId, amount) ->
-                            val sourceName = state.players.firstOrNull { it.id == sourceId }?.name ?: "Unknown Commander"
+                            val sourcePlayer = state.players.firstOrNull { it.id == sourceId }
+                            val sourceName = sourcePlayer?.name ?: "Unknown Commander"
+                            val theme = AVAILABLE_PLAYER_COLORS.firstOrNull { it.primary == sourcePlayer?.colorArgb }
+                            val chipBg = theme?.let { Color(it.container) } ?: Color(0xFFCCE8EA)
+                            val chipText = theme?.let { Color(it.onContainer) } ?: Color(0xFF004F58)
+                            val dotColor = sourcePlayer?.let { Color(it.colorArgb) } ?: Color(0xFF004F58)
+
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -399,7 +422,12 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text("⚔", fontSize = 18.sp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .background(dotColor, CircleShape)
+                                        )
+                                        Text("⚔", fontSize = 16.sp)
                                         Text(
                                             text = sourceName,
                                             style = MaterialTheme.typography.bodyLarge,
@@ -407,14 +435,14 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                         )
                                     }
                                     Surface(
-                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        color = chipBg,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
                                             text = "$amount / 21",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            color = chipText,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }

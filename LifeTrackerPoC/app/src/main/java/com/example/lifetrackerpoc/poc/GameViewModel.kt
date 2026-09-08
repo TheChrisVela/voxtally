@@ -29,8 +29,15 @@ class GameViewModel(
     fun processIntent(intent: GameIntent) {
         when (intent) {
             is GameIntent.StartGame -> {
-                val initialPlayers = intent.playerNames.map { 
-                    Player(id = UUID.randomUUID().toString(), name = it, life = intent.startingLife) 
+                val shuffledColors = AVAILABLE_PLAYER_COLORS.shuffled()
+                val initialPlayers = intent.playerNames.mapIndexed { index, name ->
+                    val colorTheme = shuffledColors[index % shuffledColors.size]
+                    Player(
+                        id = UUID.randomUUID().toString(),
+                        name = name,
+                        life = intent.startingLife,
+                        colorArgb = colorTheme.primary
+                    )
                 }
                 _state.update { it.copy(isSetupPhase = false, players = initialPlayers) }
                 stateHistory.clear()
