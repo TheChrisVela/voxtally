@@ -1,8 +1,7 @@
 package com.example.lifetrackerpoc.poc
 
-import android.app.Activity
-import android.content.Intent
-import android.speech.RecognizerIntent
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,10 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -39,6 +40,7 @@ fun LifeTrackerScreen(viewModel: GameViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
+    val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
     
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -47,23 +49,50 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
 
     var activeSpeaker by remember { mutableStateOf(state.players.firstOrNull()?.name ?: "Player 1") }
 
-    val speechRecognizerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spokenText.isNullOrBlank()) {
-                viewModel.processIntent(GameIntent.SubmitTextCommand(spokenText, activeSpeaker))
-            }
+    val speechEngine = remember { SpeechEngineProvider.create(context.applicationContext) }
+    DisposableEffect(speechEngine) {
+        onDispose {
+            speechEngine.destroy()
         }
     }
 
-    val launchMic = {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak as $activeSpeaker")
+    val isListening by speechEngine.isListening.collectAsState()
+    val partialText by speechEngine.partialText.collectAsState()
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            speechEngine.startListening(
+                onFinalResult = { text ->
+                    viewModel.processIntent(GameIntent.SubmitTextCommand(text, activeSpeaker))
+                },
+                onError = { error ->
+                    viewModel.processIntent(GameIntent.ShowError(error))
+                }
+            )
+        } else {
+            viewModel.processIntent(GameIntent.ShowError("Microphone permission is required for voice commands."))
         }
-        speechRecognizerLauncher.launch(intent)
+    }
+
+    val toggleMic = {
+        if (isListening) {
+            speechEngine.stopListening()
+        } else {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                speechEngine.startListening(
+                    onFinalResult = { text ->
+                        viewModel.processIntent(GameIntent.SubmitTextCommand(text, activeSpeaker))
+                    },
+                    onError = { error ->
+                        viewModel.processIntent(GameIntent.ShowError(error))
+                    }
+                )
+            } else {
+                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
     }
 
     LaunchedEffect(state.errorMessage) {
@@ -117,8 +146,26 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                             .fillMaxWidth()
                             .aspectRatio(1f)
                             .clickable(enabled = !state.isLoading) {
-                                activeSpeaker = player.name
-                                launchMic()
+                                if (isListening && activeSpeaker == player.name) {
+                                    speechEngine.stopListening()
+                                } else {
+                                    if (isListening) {
+                                        speechEngine.stopListening()
+                                    }
+                                    activeSpeaker = player.name
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        speechEngine.startListening(
+                                            onFinalResult = { text ->
+                                                viewModel.processIntent(GameIntent.SubmitTextCommand(text, activeSpeaker))
+                                            },
+                                            onError = { error ->
+                                                viewModel.processIntent(GameIntent.ShowError(error))
+                                            }
+                                        )
+                                    } else {
+                                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
                             },
                         colors = CardDefaults.cardColors(
                             containerColor = if (activeSpeaker == player.name) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -139,8 +186,34 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                 Text("⚔ $totalCmdrDmg Cmdr Dmg", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("Tap to speak", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            val isThisPlayerListening = isListening && activeSpeaker == player.name
+                            Text(
+                                text = if (isThisPlayerListening) "🔴 Listening..." else "Tap to speak",
+                                fontSize = 12.sp,
+                                color = if (isThisPlayerListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                fontWeight = if (isThisPlayerListening) FontWeight.Bold else FontWeight.Normal
+                            )
                         }
+                    }
+                }
+            }
+
+            if (isListening) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("🔴", fontSize = 16.sp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (!partialText.isNullOrBlank()) "$activeSpeaker: \"$partialText\"" else "Listening to $activeSpeaker...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
                     }
                 }
             }
@@ -166,10 +239,10 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { launchMic() },
+                    onClick = { toggleMic() },
                     enabled = !state.isLoading
                 ) {
-                    Text("🎤", fontSize = 24.sp)
+                    Text(if (isListening) "⏹" else "🎤", fontSize = 24.sp)
                 }
 
                 TextField(

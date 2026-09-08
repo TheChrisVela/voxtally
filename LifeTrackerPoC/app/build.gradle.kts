@@ -112,5 +112,6 @@ dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
   implementation("androidx.graphics:graphics-path:1.1.0")
   "llmImplementation"(libs.mlkit.genai.prompt)
+  "llmImplementation"(libs.mlkit.genai.speech)
   "hybridImplementation"(libs.mlkit.genai.prompt)
 }
