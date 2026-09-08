@@ -5,7 +5,9 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +45,7 @@ fun LifeTrackerScreen(viewModel: GameViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
     val context = LocalContext.current
@@ -54,6 +56,7 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     var activeSpeaker by remember { mutableStateOf(state.players.firstOrNull()?.name ?: "Player 1") }
+    var selectedPlayerForCmdrBreakdown by remember { mutableStateOf<Player?>(null) }
 
     val speechEngine = remember { SpeechEngineProvider.create(context.applicationContext) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -163,28 +166,34 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .clickable(enabled = !state.isLoading) {
-                                if (isListening && isSelected) {
-                                    speechEngine.stopListening()
-                                } else {
-                                    if (isListening) {
+                            .combinedClickable(
+                                enabled = !state.isLoading,
+                                onClick = {
+                                    if (isListening && isSelected) {
                                         speechEngine.stopListening()
-                                    }
-                                    activeSpeaker = player.name
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        speechEngine.startListening(
-                                            onFinalResult = { text ->
-                                                viewModel.processIntent(GameIntent.SubmitTextCommand(text, activeSpeaker))
-                                            },
-                                            onError = { error ->
-                                                viewModel.processIntent(GameIntent.ShowError(error))
-                                            }
-                                        )
                                     } else {
-                                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        if (isListening) {
+                                            speechEngine.stopListening()
+                                        }
+                                        activeSpeaker = player.name
+                                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                            speechEngine.startListening(
+                                                onFinalResult = { text ->
+                                                    viewModel.processIntent(GameIntent.SubmitTextCommand(text, activeSpeaker))
+                                                },
+                                                onError = { error ->
+                                                    viewModel.processIntent(GameIntent.ShowError(error))
+                                                }
+                                            )
+                                        } else {
+                                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
                                     }
+                                },
+                                onLongClick = {
+                                    selectedPlayerForCmdrBreakdown = player
                                 }
-                            },
+                            ),
                         border = if (isSelected) BorderStroke(2.5.dp, if (isThisPlayerListening) Color(0xFFBA1A1A) else MaterialTheme.colorScheme.primary) else null,
                         colors = CardDefaults.cardColors(
                             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -212,12 +221,14 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                             )
 
                             val hasPoison = player.poison > 0
-                            val hasCmdrDmg = player.commanderDamage.isNotEmpty()
+                            val activeCmdrEntries = player.commanderDamage.filter { it.value > 0 }
+                            val hasCmdrDmg = activeCmdrEntries.isNotEmpty()
 
                             if (hasPoison || hasCmdrDmg) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    maxItemsInEachRow = 3
                                 ) {
                                     if (hasPoison) {
                                         Surface(
@@ -226,22 +237,22 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                         ) {
                                             Text(
                                                 text = "☠ ${player.poison}",
-                                                fontSize = 12.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (isSelected) Color(0xFF93000A) else MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
-                                    if (hasCmdrDmg) {
-                                        val totalCmdrDmg = player.commanderDamage.values.sum()
+                                    activeCmdrEntries.forEach { (sourceId, dmg) ->
+                                        val sourceName = state.players.firstOrNull { it.id == sourceId }?.name ?: "Cmdr"
                                         Surface(
                                             color = if (isSelected) Color(0xFFCCE8EA) else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = "⚔ $totalCmdrDmg",
-                                                fontSize = 12.sp,
+                                                text = "⚔ $sourceName: $dmg",
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (isSelected) Color(0xFF004F58) else MaterialTheme.colorScheme.tertiary,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -253,7 +264,7 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                                 Spacer(modifier = Modifier.height(16.dp))
                             }
 
-                            val statusText = if (isThisPlayerListening) "🔴 Listening..." else "Tap to speak"
+                            val statusText = if (isThisPlayerListening) "🔴 Listening..." else if (hasCmdrDmg) "Tap: speak • Hold: details" else "Tap to speak"
                             val statusColor = when {
                                 isThisPlayerListening -> Color(0xFFBA1A1A)
                                 isSelected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
@@ -344,6 +355,81 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                 }
             }
         }
+    }
+
+    selectedPlayerForCmdrBreakdown?.let { targetPlayer ->
+        val currentPlayer = state.players.firstOrNull { it.id == targetPlayer.id } ?: targetPlayer
+        val activeEntries = currentPlayer.commanderDamage.filter { it.value > 0 }
+
+        AlertDialog(
+            onDismissRequest = { selectedPlayerForCmdrBreakdown = null },
+            title = {
+                Text(
+                    text = "Commander Damage: ${currentPlayer.name}",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (activeEntries.isEmpty()) {
+                        Text(
+                            text = "No commander damage taken yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        activeEntries.forEach { (sourceId, amount) ->
+                            val sourceName = state.players.firstOrNull { it.id == sourceId }?.name ?: "Unknown Commander"
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("⚔", fontSize = 18.sp)
+                                        Text(
+                                            text = sourceName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "$amount / 21",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedPlayerForCmdrBreakdown = null }) {
+                    Text("Done")
+                }
+            }
+        )
     }
 }
 
