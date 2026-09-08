@@ -318,4 +318,40 @@ class DslStreamParserTest {
         assertEquals("Chris", (action.target as Target.SpecificPlayer).name)
         assertEquals(3, action.amount)
     }
+
+    @Test
+    fun testStreamingCommanderDamageAcrossPipeBoundary() {
+        // Reproduces exact chunks from on-device run:
+        // Chunk 1: "CMD"
+        // Chunk 2: "|S>"
+        // Chunk 3: "P3|"
+        // Chunk 4: "10"
+        val alexPlayers = listOf(
+            Player(id = "p1-id", name = "Alex", life = 40),
+            Player(id = "p2-id", name = "Sarah", life = 40),
+            Player(id = "p3-id", name = "Mike", life = 40),
+            Player(id = "p4-id", name = "John", life = 40)
+        )
+        val parser = DslStreamParser(alexPlayers, "Alex")
+
+        val c1 = parser.processChunk("CMD")
+        assertTrue(c1.isEmpty())
+
+        val c2 = parser.processChunk("|S>")
+        assertTrue(c2.isEmpty())
+
+        val c3 = parser.processChunk("P3|")
+        // Incomplete command! Must NOT prematurely emit with default value 1!
+        assertTrue(c3.isEmpty())
+
+        val c4 = parser.processChunk("10")
+        val c5 = parser.finish()
+        val all = c4 + c5
+
+        assertEquals(1, all.size)
+        val action = all[0] as MtgAction.AddCommanderDamage
+        assertEquals(10, action.amount)
+        assertEquals("p1-id", action.sourceId) // Alex (S)
+        assertEquals("p3-id", action.targetId) // Mike (P3)
+    }
 }

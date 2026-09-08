@@ -42,15 +42,27 @@ class DslStreamParser(
             val match = COMMAND_PATTERN.find(buffer, searchFromIndex) ?: break
             val matchEnd = match.range.last + 1
 
-            // If not final and match reaches the exact end of buffer, wait for more chunks
-            // to ensure numbers or tokens aren't cut in half, unless whitespace follows
-            if (!isFinal && matchEnd == buffer.length) {
-                break
-            }
-
             val actionStr = match.groupValues[1].uppercase()
             val targetStr = match.groupValues[2].uppercase()
-            val valStr = match.groupValues.getOrNull(3)
+            val valStr = match.groupValues.getOrNull(3)?.takeIf { it.isNotEmpty() }
+
+            val requiresValue = actionStr !in setOf("HLV", "DBL")
+
+            // If not final:
+            // 1. If match reaches the exact end of buffer, wait for more chunks
+            // 2. If match is immediately followed by a pipe '|', the value field is still arriving
+            // 3. If the command requires a value and valStr is missing, wait for more chunks
+            if (!isFinal) {
+                if (matchEnd == buffer.length) {
+                    break
+                }
+                if (buffer.getOrNull(matchEnd) == '|') {
+                    break
+                }
+                if (requiresValue && valStr == null) {
+                    break
+                }
+            }
 
             val action = parseAction(actionStr, targetStr, valStr)
             if (action != null) {
