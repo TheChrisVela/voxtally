@@ -27,7 +27,7 @@ class RegexCommandParser : CommandParser {
             for (action in actions) {
                 emit(CommandParserEvent.Action(action))
             }
-            emit(CommandParserEvent.Finished("Regex match: ${actions.size} action(s) extracted"))
+            emit(CommandParserEvent.Finished("⚡ Regex Match: ${actions.size} action(s)"))
         } else {
             emit(CommandParserEvent.Error("Could not recognize command from \"$cleanText\"."))
         }

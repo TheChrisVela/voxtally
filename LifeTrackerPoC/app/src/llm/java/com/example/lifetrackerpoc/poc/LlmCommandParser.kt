@@ -11,7 +11,7 @@ import kotlinx.coroutines.withTimeout
 
 class LlmCommandParser : CommandParser {
 
-    private val generativeModel = Generation.getClient()
+    private val generativeModel by lazy { Generation.getClient() }
 
     override fun parse(
         text: String,

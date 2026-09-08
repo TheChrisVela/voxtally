@@ -33,6 +33,11 @@ android {
             applicationIdSuffix = ".fast"
             manifestPlaceholders["appLabel"] = "MTG Fast"
         }
+        create("hybrid") {
+            dimension = "engine"
+            applicationIdSuffix = ".hybrid"
+            manifestPlaceholders["appLabel"] = "MTG Hybrid"
+        }
     }
     
     compileOptions {
@@ -44,6 +49,10 @@ android {
       aidl = false
       buildConfig = false
       shaders = false
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     packaging {
@@ -103,4 +112,5 @@ dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
   implementation("androidx.graphics:graphics-path:1.1.0")
   "llmImplementation"(libs.mlkit.genai.prompt)
+  "hybridImplementation"(libs.mlkit.genai.prompt)
 }
