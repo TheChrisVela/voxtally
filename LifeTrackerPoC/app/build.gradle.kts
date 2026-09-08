@@ -50,6 +50,9 @@ android {
       resources {
         excludes += "/META-INF/{AL2.0,LGPL2.1}"
       }
+      jniLibs {
+        useLegacyPackaging = false
+      }
     }
 }
 
@@ -98,6 +101,6 @@ dependencies {
   
   // Added for LifeTracker PoC
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+  implementation("androidx.graphics:graphics-path:1.1.0")
   "llmImplementation"(libs.mlkit.genai.prompt)
-  "deterministicImplementation"("com.alphacephei:vosk-android:0.3.47")
 }
