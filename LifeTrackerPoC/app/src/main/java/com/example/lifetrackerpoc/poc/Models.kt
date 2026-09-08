@@ -1,12 +1,11 @@
 package com.example.lifetrackerpoc.poc
 
-import com.google.mlkit.genai.schema.annotations.Generable
-import kotlinx.serialization.Serializable
-
 data class Player(
     val id: String,
     val name: String,
-    val life: Int = 40
+    val life: Int = 40,
+    val poison: Int = 0,
+    val commanderDamage: Map<String, Int> = emptyMap() // sourcePlayerId -> amount
 )
 
 data class GameState(
@@ -17,30 +16,28 @@ data class GameState(
     val lastLog: String? = null
 )
 
-// Minified schema to stay well within Gemini Nano's 255-token output ceiling.
-// Property names are single letters so the JSON keys are ultra-compact.
+sealed interface Target {
+    data object Self : Target
+    data object Opponents : Target
+    data object All : Target
+    data class SpecificPlayer(val id: String, val name: String) : Target
+}
 
-@Generable
-@Serializable
-data class GameAction(
-    val t: List<String>,  // targets: player names, or aliases "opp" / "all"
-    val op: String,       // operation: dmg, hl, drn, set, swp, hlv
-    val v: Int?,          // value/amount (nullable — omitted for swaps)
-    val r: String?        // rounding: "u" (up), "d" (down), or null
-)
-
-@Generable
-@Serializable
-data class GameTurn(
-    val a: List<GameAction>  // actions
-)
+sealed interface MtgAction {
+    data class ModifyLife(val target: Target, val amount: Int) : MtgAction
+    data class HalveLife(val target: Target) : MtgAction
+    data class DoubleLife(val target: Target) : MtgAction
+    data class AddPoison(val target: Target, val amount: Int) : MtgAction
+    data class AddCommanderDamage(val sourceId: String, val targetId: String, val amount: Int) : MtgAction
+}
 
 sealed class GameIntent {
     data class StartGame(val playerNames: List<String>, val startingLife: Int) : GameIntent()
     data class SubmitTextCommand(val text: String, val speakerName: String) : GameIntent()
-    data class ApplyExtractedTurn(val turn: GameTurn, val originalText: String, val speakerName: String) : GameIntent()
+    data class ApplyAction(val action: MtgAction, val rawDsl: String) : GameIntent()
+    data class FinishStream(val rawDsl: String, val actionsCount: Int) : GameIntent()
     data class ShowError(val message: String) : GameIntent()
     data object ClearError : GameIntent()
-    
-    data object UndoLastAction : GameIntent() 
+    data object UndoLastAction : GameIntent()
 }
+

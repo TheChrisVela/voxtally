@@ -131,7 +131,14 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                         ) {
                             Text(player.name, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${player.life}", fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(8.dp))
+                            if (player.poison > 0) {
+                                Text("☠ ${player.poison} Poison", fontSize = 14.sp, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (player.commanderDamage.isNotEmpty()) {
+                                val totalCmdrDmg = player.commanderDamage.values.sum()
+                                Text("⚔ $totalCmdrDmg Cmdr Dmg", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text("Tap to speak", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -146,7 +153,7 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
                 ) {
                     Text(
-                        text = "Last Action Extracted:\n${state.lastLog}",
+                        text = state.lastLog ?: "",
                         modifier = Modifier.padding(8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer

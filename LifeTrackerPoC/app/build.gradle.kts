@@ -2,7 +2,6 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
-  alias(libs.plugins.ksp)
 }
 
 android {
@@ -20,13 +19,6 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        }
-    }
-    
-    sourceSets {
-        getByName("main") {
-            resources.srcDir("build/generated/ksp/debug/resources")
-            resources.srcDir("build/generated/ksp/release/resources")
         }
     }
     
@@ -94,6 +86,4 @@ dependencies {
   // Added for LifeTracker PoC
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
   implementation(libs.mlkit.genai.prompt)
-  implementation(libs.mlkit.genai.schema)
-  ksp(libs.mlkit.genai.schema.compiler)
 }
