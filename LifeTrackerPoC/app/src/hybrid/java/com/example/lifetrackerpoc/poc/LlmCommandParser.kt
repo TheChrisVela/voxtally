@@ -34,7 +34,7 @@ class LlmCommandParser : CommandParser {
                     - HLV: Halve life
                     - DBL: Double life
                     - PSN: Poison counters (NEVER use CMD for poison)
-                    - CMD: Commander combat damage only
+                    - CMD: Commander combat damage. TGT MUST be SOURCE>TARGET (e.g. S>P2, P4>S, P3>P2) indicating which player's commander dealt damage to which player.
 
                     Targets: S (speaker), OPP (opponents), ALL, P1..Pn.
                     Speaker is S ($speakerName). Players: $playerMappings.
@@ -65,7 +65,19 @@ class LlmCommandParser : CommandParser {
                     DSL: PSN|P3|2
 
                     Command: "Sarah takes 4 commander damage from me"
-                    DSL: CMD|P2|4
+                    DSL: CMD|S>P2|4
+
+                    Command: "I hit Sarah for 4 commander damage"
+                    DSL: CMD|S>P2|4
+
+                    Command: "John's commander hits me for 10"
+                    DSL: CMD|P4>S|10
+
+                    Command: "I take 10 commander damage from John"
+                    DSL: CMD|P4>S|10
+
+                    Command: "Mike's commander deals 5 damage to Sarah"
+                    DSL: CMD|P3>P2|5
 
                     Command: "Each opponent loses 1"
                     DSL: DMG|OPP|1

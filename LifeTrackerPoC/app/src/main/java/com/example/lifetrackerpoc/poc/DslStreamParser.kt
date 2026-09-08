@@ -14,7 +14,7 @@ class DslStreamParser(
 
     companion object {
         private val COMMAND_PATTERN = Regex(
-            """(?:C:)?([A-Z]{2,4})\|(?:T:)?([A-Z0-9:>_]+)(?:\|(?:V:)?(-?\d+))?""",
+            """(?:C:)?([A-Z]{2,4})\|(?:T:)?([A-Z0-9:>_\-]+)(?:\|(?:V:)?(-?\d+))?""",
             RegexOption.IGNORE_CASE
         )
     }
@@ -124,6 +124,10 @@ class DslStreamParser(
 
     private fun resolveCommanderTargetPair(tgtStr: String): Pair<Player?, Player?> {
         return when {
+            tgtStr.contains("->") -> {
+                val parts = tgtStr.split("->")
+                Pair(resolvePlayer(parts[0]), resolvePlayer(parts[1]))
+            }
             tgtStr.contains(">") -> {
                 val parts = tgtStr.split(">")
                 Pair(resolvePlayer(parts[0]), resolvePlayer(parts[1]))

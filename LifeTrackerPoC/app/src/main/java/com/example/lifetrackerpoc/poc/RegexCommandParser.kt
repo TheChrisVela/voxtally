@@ -39,7 +39,7 @@ class RegexCommandParser : CommandParser {
         players: List<Player>
     ): List<MtgAction> {
         val actions = mutableListOf<MtgAction>()
-        val trimmed = text.trim()
+        val trimmed = text.trim().trimEnd('.', '!', '?', ',')
 
         // 1. Poison counters: e.g. "Chris has 3 poison counters", "Give Mike 2 poison", "I take 2 poison"
         val poisonPattern1 = Regex(
@@ -67,7 +67,13 @@ class RegexCommandParser : CommandParser {
             }
         }
 
-        // 2. Commander damage: e.g. "Sarah takes 4 commander damage from me", "Sarah takes 4 commander damage"
+        // 2. Commander damage:
+        // - "Sarah takes 4 commander damage from me"
+        // - "4 commander damage to Sarah from me"
+        // - "John's commander hits me for 10" / "John's commander deals 10 to me"
+        // - "John hits me for 10 commander damage"
+        // - "I take 10 commander damage from John"
+        // - "I hit Sarah for 4 commander damage"
         val cmdPattern1 = Regex(
             """(?<target>I|me|[a-zA-Z0-9]+)\s+takes?\s+(?<amount>[a-zA-Z0-9]+)\s+commander\s+damage(?:\s+from\s+(?<source>me|my|[a-zA-Z0-9]+))?""",
             RegexOption.IGNORE_CASE
@@ -76,7 +82,27 @@ class RegexCommandParser : CommandParser {
             """(?<amount>[a-zA-Z0-9]+)\s+commander\s+damage\s+(?:to\s+)?(?<target>I|me|[a-zA-Z0-9]+)(?:\s+from\s+(?<source>me|my|[a-zA-Z0-9]+))?""",
             RegexOption.IGNORE_CASE
         )
-        for (pattern in listOf(cmdPattern1, cmdPattern2)) {
+        val cmdPattern3 = Regex(
+            """(?<source>[a-zA-Z0-9]+)(?:'s)?\s+commander\s+(?:hits?|deals?)\s+(?<target>me|I|[a-zA-Z0-9]+)(?:\s+for|\s+deals)?\s+(?<amount>[a-zA-Z0-9]+)(?:\s+damage)?""",
+            RegexOption.IGNORE_CASE
+        )
+        val cmdPattern3b = Regex(
+            """(?<source>[a-zA-Z0-9]+)(?:'s)?\s+commander\s+(?:hits?|deals?)\s+(?<amount>[a-zA-Z0-9]+)(?:\s+damage)?\s+to\s+(?<target>me|I|[a-zA-Z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        )
+        val cmdPattern4 = Regex(
+            """(?<source>[a-zA-Z0-9]+)\s+hits?\s+(?<target>me|I|[a-zA-Z0-9]+)\s+for\s+(?<amount>[a-zA-Z0-9]+)\s+commander\s+damage""",
+            RegexOption.IGNORE_CASE
+        )
+        val cmdPattern5 = Regex(
+            """(?<target>I|me|[a-zA-Z0-9]+)\s+takes?\s+(?<amount>[a-zA-Z0-9]+)(?:\s+damage)?\s+from\s+(?<source>[a-zA-Z0-9]+)(?:'s)?\s+commander""",
+            RegexOption.IGNORE_CASE
+        )
+        val cmdPattern6 = Regex(
+            """(?<source>[a-zA-Z0-9]+)\s+deals?\s+(?<amount>[a-zA-Z0-9]+)\s+commander\s+damage\s+to\s+(?<target>me|I|[a-zA-Z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        )
+        for (pattern in listOf(cmdPattern1, cmdPattern2, cmdPattern3, cmdPattern3b, cmdPattern4, cmdPattern5, cmdPattern6)) {
             val match = pattern.find(trimmed)
             if (match != null) {
                 val targetStr = match.groups["target"]?.value.orEmpty()

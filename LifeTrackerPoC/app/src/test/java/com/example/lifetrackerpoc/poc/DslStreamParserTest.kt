@@ -99,6 +99,61 @@ class DslStreamParserTest {
     }
 
     @Test
+    fun testCommanderDamageInboundToSpeaker() {
+        val parser = DslStreamParser(players, "Alex")
+        val alexPlayers = listOf(
+            Player(id = "p1-id", name = "Alex", life = 40),
+            Player(id = "p2-id", name = "Sarah", life = 40),
+            Player(id = "p3-id", name = "Mike", life = 40),
+            Player(id = "p4-id", name = "John", life = 40)
+        )
+        val alexParser = DslStreamParser(alexPlayers, "Alex")
+        val actions = alexParser.processChunk("CMD|P4>S|10\n") + alexParser.finish()
+
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John (P4)
+        assertEquals("p1-id", action.targetId) // Alex (S)
+        assertEquals(10, action.amount)
+    }
+
+    @Test
+    fun testCommanderDamageWithHyphenArrow() {
+        val parser = DslStreamParser(players, "Chris")
+        val actions = parser.processChunk("CMD|P4->S|10\n") + parser.finish()
+
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John
+        assertEquals("p1-id", action.targetId) // Chris (S)
+        assertEquals(10, action.amount)
+    }
+
+    @Test
+    fun testCommanderDamageOutboundFromSpeaker() {
+        val parser = DslStreamParser(players, "Chris")
+        val actions = parser.processChunk("CMD|S>P2|4\n") + parser.finish()
+
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p1-id", action.sourceId) // Chris (S)
+        assertEquals("p2-id", action.targetId) // Sarah (P2)
+        assertEquals(4, action.amount)
+    }
+
+    @Test
+    fun testCommanderDamageByNamePair() {
+        val parser = DslStreamParser(players, "Chris")
+        val actions = parser.processChunk("CMD|John>Sarah|6\n") + parser.finish()
+
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John
+        assertEquals("p2-id", action.targetId) // Sarah
+        assertEquals(6, action.amount)
+    }
+
+    @Test
     fun testOpponentsAndAllTargets() {
         val parser = DslStreamParser(players, "Chris")
         val chunkActions = parser.processChunk("DMG|OPP|2 GN|ALL|1\n")

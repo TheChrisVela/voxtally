@@ -148,6 +148,62 @@ class RegexCommandParserTest {
     }
 
     @Test
+    fun testJohnCommanderHitsMeWithPeriod() {
+        val alexPlayers = listOf(
+            Player(id = "p1-id", name = "Alex", life = 40),
+            Player(id = "p2-id", name = "Sarah", life = 40),
+            Player(id = "p3-id", name = "Mike", life = 40),
+            Player(id = "p4-id", name = "John", life = 40)
+        )
+        val actions = parser.parseTextToActions("John's Commander hits me for 10.", "Alex", alexPlayers)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John
+        assertEquals("p1-id", action.targetId) // Alex
+        assertEquals(10, action.amount)
+    }
+
+    @Test
+    fun testJohnCommanderDealsToMe() {
+        val actions = parser.parseTextToActions("John's commander deals 10 to me", "Chris", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John
+        assertEquals("p1-id", action.targetId) // Chris
+        assertEquals(10, action.amount)
+    }
+
+    @Test
+    fun testJohnHitsMeForCommanderDamage() {
+        val actions = parser.parseTextToActions("John hits me for 10 commander damage", "Chris", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John
+        assertEquals("p1-id", action.targetId) // Chris
+        assertEquals(10, action.amount)
+    }
+
+    @Test
+    fun testITakeCommanderDamageFromJohn() {
+        val actions = parser.parseTextToActions("I take 10 commander damage from John", "Chris", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p4-id", action.sourceId) // John
+        assertEquals("p1-id", action.targetId) // Chris
+        assertEquals(10, action.amount)
+    }
+
+    @Test
+    fun testIHitSarahForCommanderDamage() {
+        val actions = parser.parseTextToActions("I hit Sarah for 4 commander damage", "Chris", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddCommanderDamage
+        assertEquals("p1-id", action.sourceId) // Chris
+        assertEquals("p2-id", action.targetId) // Sarah
+        assertEquals(4, action.amount)
+    }
+
+    @Test
     fun testEachOpponentLosesHalfTheirLife() {
         val actions = parser.parseTextToActions("each opponent loses half their life", "John", players)
         assertEquals(1, actions.size)
