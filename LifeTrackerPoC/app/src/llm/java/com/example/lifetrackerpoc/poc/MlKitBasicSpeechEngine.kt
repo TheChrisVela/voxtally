@@ -44,7 +44,7 @@ class MlKitBasicSpeechEngine(
 
     private val recognizer: SpeechRecognizer by lazy {
         val options = speechRecognizerOptions {
-            preferredMode = SpeechRecognizerOptions.Mode.MODE_BASIC
+            preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
             locale = Locale.US
         }
         SpeechRecognition.getClient(options)
