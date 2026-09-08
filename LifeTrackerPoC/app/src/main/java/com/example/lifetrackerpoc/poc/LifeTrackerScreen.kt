@@ -1,0 +1,294 @@
+package com.example.lifetrackerpoc.poc
+
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LifeTrackerScreen(viewModel: GameViewModel) {
+    val state by viewModel.state.collectAsState()
+    
+    if (state.isSetupPhase) {
+        SetupScreen(
+            onStartGame = { names, life ->
+                viewModel.processIntent(GameIntent.StartGame(names, life))
+            }
+        )
+    } else {
+        TrackerScreen(state, viewModel)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
+    var inputText by remember { mutableStateOf("") }
+    
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val clipboardManager = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var activeSpeaker by remember { mutableStateOf(state.players.firstOrNull()?.name ?: "Player 1") }
+
+    val speechRecognizerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spokenText.isNullOrBlank()) {
+                viewModel.processIntent(GameIntent.SubmitTextCommand(spokenText, activeSpeaker))
+            }
+        }
+    }
+
+    val launchMic = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak as $activeSpeaker")
+        }
+        speechRecognizerLauncher.launch(intent)
+    }
+
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let { errorMsg ->
+            val result = snackbarHostState.showSnackbar(
+                message = errorMsg,
+                actionLabel = "Copy",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                clipboardManager.setText(AnnotatedString(errorMsg))
+            }
+            viewModel.processIntent(GameIntent.ClearError)
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("MTG AI Tracker") },
+                actions = {
+                    IconButton(
+                        onClick = { viewModel.processIntent(GameIntent.UndoLastAction) },
+                        enabled = !state.isLoading
+                    ) {
+                        Text("Undo")
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(state.players) { player ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clickable(enabled = !state.isLoading) {
+                                activeSpeaker = player.name
+                                launchMic()
+                            },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (activeSpeaker == player.name) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(player.name, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${player.life}", fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Tap to speak", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
+            if (state.lastLog != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                ) {
+                    Text(
+                        text = "Last Action Extracted:\n${state.lastLog}",
+                        modifier = Modifier.padding(8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { launchMic() },
+                    enabled = !state.isLoading
+                ) {
+                    Text("🎤", fontSize = 24.sp)
+                }
+
+                TextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Or type as $activeSpeaker...") },
+                    singleLine = true,
+                    enabled = !state.isLoading
+                )
+                
+                Spacer(modifier = Modifier.width(8.dp))
+                
+                Button(
+                    enabled = !state.isLoading && inputText.isNotBlank(),
+                    onClick = { 
+                        keyboardController?.hide()
+                        viewModel.processIntent(GameIntent.SubmitTextCommand(inputText, activeSpeaker))
+                        inputText = ""
+                    }
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    } else {
+                        Text("Send")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SetupScreen(onStartGame: (List<String>, Int) -> Unit) {
+    var playerCount by remember { mutableStateOf(4) }
+    var startingLife by remember { mutableStateOf(40) }
+    
+    // Remember list of names. Default names can be customized.
+    val defaultNames = listOf("Chris", "Sarah", "Mike", "John", "Alex", "Sam")
+    val playerNames = remember { mutableStateListOf(*defaultNames.take(4).toTypedArray()) }
+    
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("Game Setup") })
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(24.dp)
+        ) {
+            Text("Starting Life", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FilterChip(
+                    selected = startingLife == 20,
+                    onClick = { startingLife = 20 },
+                    label = { Text("20 (Standard)") }
+                )
+                FilterChip(
+                    selected = startingLife == 40,
+                    onClick = { startingLife = 40 },
+                    label = { Text("40 (Commander)") }
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            Text("Number of Players: $playerCount", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), 
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { 
+                        if (playerCount > 2) {
+                            playerCount--
+                            playerNames.removeLast()
+                        }
+                    },
+                    enabled = playerCount > 2
+                ) {
+                    Text("-")
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Button(
+                    onClick = { 
+                        if (playerCount < 6) {
+                            playerCount++
+                            playerNames.add(defaultNames.getOrElse(playerCount - 1) { "Player $playerCount" })
+                        }
+                    },
+                    enabled = playerCount < 6
+                ) {
+                    Text("+")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Scrollable list of names
+            Column(modifier = Modifier.weight(1f)) {
+                for (i in 0 until playerCount) {
+                    TextField(
+                        value = playerNames.getOrElse(i) { "" },
+                        onValueChange = { newName -> playerNames[i] = newName },
+                        label = { Text("Player ${i + 1}") },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        singleLine = true
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            val canStart = playerNames.all { it.isNotBlank() } && playerNames.size == playerNames.toSet().size
+            
+            Button(
+                onClick = { onStartGame(playerNames.toList(), startingLife) },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                enabled = canStart
+            ) {
+                Text(if (canStart) "Start Game" else "Ensure names are unique and not empty", fontSize = 18.sp)
+            }
+        }
+    }
+}
