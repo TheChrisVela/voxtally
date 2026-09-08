@@ -1,5 +1,6 @@
 package com.example.lifetrackerpoc.poc
 
+import android.util.Log
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.SystemInstruction
 import com.google.mlkit.genai.prompt.TextPart
@@ -11,6 +12,10 @@ import kotlinx.coroutines.withTimeout
 
 class LlmCommandParser : CommandParser {
 
+    companion object {
+        private const val TAG = "LlmCommandParser"
+    }
+
     private val generativeModel by lazy { Generation.getClient() }
 
     override fun parse(
@@ -18,8 +23,9 @@ class LlmCommandParser : CommandParser {
         speakerName: String,
         players: List<Player>
     ): Flow<CommandParserEvent> = flow {
+        Log.d(TAG, "Starting parse for input: \"$text\" (speaker: $speakerName)")
         try {
-            withTimeout(15_000L) {
+            withTimeout(25_000L) {
                 val playerMappings = players.mapIndexed { idx, p -> "P${idx + 1}=${p.name}" }.joinToString(", ")
 
                 val systemPrompt = """
@@ -97,6 +103,7 @@ class LlmCommandParser : CommandParser {
                 generativeModel.generateContentStream(baseRequest)
                     .collect { chunk ->
                         val chunkText = chunk.candidates.firstOrNull()?.text.orEmpty()
+                        Log.d(TAG, "Chunk received: \"$chunkText\"")
                         if (chunkText.isNotEmpty()) {
                             rawDslBuilder.append(chunkText)
                             val actions = parser.processChunk(chunkText)
@@ -110,11 +117,15 @@ class LlmCommandParser : CommandParser {
                     emit(CommandParserEvent.Action(action))
                 }
 
-                emit(CommandParserEvent.Finished(rawDslBuilder.toString().trim()))
+                val finalDsl = rawDslBuilder.toString().trim()
+                Log.d(TAG, "Finished parsing with DSL: \"$finalDsl\"")
+                emit(CommandParserEvent.Finished(finalDsl))
             }
         } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Parsing timed out after 25s for input: \"$text\"", e)
             emit(CommandParserEvent.Error("Model timed out. Try a simpler phrase."))
         } catch (e: Exception) {
+            Log.e(TAG, "Parsing failed for input: \"$text\"", e)
             emit(CommandParserEvent.Error("Model Error: ${e.message}"))
         }
     }

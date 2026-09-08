@@ -72,12 +72,21 @@ class MlKitBasicSpeechEngine(
                             _partialText.value = response.text
                         }
                         is SpeechRecognizerResponse.FinalTextResponse -> {
-                            Log.d(TAG, "Final: ${response.text}")
+                            val finalText = response.text.trim()
+                            Log.d(TAG, "FinalTextResponse: \"$finalText\"")
                             _isListening.value = false
-                            _partialText.value = response.text
-                            if (response.text.isNotBlank() && !isResultDelivered) {
-                                isResultDelivered = true
-                                onFinalResult(response.text)
+                            _partialText.value = finalText
+                            scope.launch {
+                                try {
+                                    recognizer.stopRecognition()
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Error stopping recognition after final text", e)
+                                }
+                                recognitionJob?.cancel()
+                                if (finalText.isNotBlank() && !isResultDelivered) {
+                                    isResultDelivered = true
+                                    onFinalResult(finalText)
+                                }
                             }
                         }
                         is SpeechRecognizerResponse.ErrorResponse -> {
@@ -87,36 +96,53 @@ class MlKitBasicSpeechEngine(
                             val pendingText = _partialText.value?.trim().orEmpty()
                             _partialText.value = null
 
-                            // If user spoke before stop/timeout and result hasn't been emitted yet, commit partial text
-                            if (pendingText.isNotBlank() && !isResultDelivered) {
-                                Log.d(TAG, "Committing pending partial text as final result: \"$pendingText\"")
-                                isResultDelivered = true
-                                onFinalResult(pendingText)
-                                return@collect
-                            }
+                            scope.launch {
+                                try {
+                                    recognizer.stopRecognition()
+                                } catch (e: Exception) {
+                                    // Ignore
+                                }
+                                recognitionJob?.cancel()
 
-                            // Suppress expected benign errors (user stopped manually, timeout with no speech, cancellation)
-                            val isBenign = isUserStopping ||
-                                isResultDelivered ||
-                                errorMsg.contains("NO_SPEECH", ignoreCase = true) ||
-                                errorMsg.contains("cancel", ignoreCase = true)
+                                // If user spoke before stop/timeout and result hasn't been emitted yet, commit partial text
+                                if (pendingText.isNotBlank() && !isResultDelivered) {
+                                    Log.d(TAG, "Committing pending partial text as final result: \"$pendingText\"")
+                                    isResultDelivered = true
+                                    onFinalResult(pendingText)
+                                    return@launch
+                                }
 
-                            if (isBenign) {
-                                Log.d(TAG, "Benign or user-initiated cancellation: $errorMsg")
-                            } else {
-                                Log.e(TAG, "Unrecoverable speech error: $errorMsg", response.e)
-                                onError(response.e.message ?: "Speech recognition error")
+                                // Suppress expected benign errors (user stopped manually, timeout with no speech, cancellation)
+                                val isBenign = isUserStopping ||
+                                    isResultDelivered ||
+                                    errorMsg.contains("NO_SPEECH", ignoreCase = true) ||
+                                    errorMsg.contains("cancel", ignoreCase = true)
+
+                                if (isBenign) {
+                                    Log.d(TAG, "Benign or user-initiated cancellation: $errorMsg")
+                                } else {
+                                    Log.e(TAG, "Unrecoverable speech error: $errorMsg", response.e)
+                                    onError(response.e.message ?: "Speech recognition error")
+                                }
                             }
                         }
                         is SpeechRecognizerResponse.CompletedResponse -> {
                             Log.d(TAG, "Completed")
                             _isListening.value = false
                             val pendingText = _partialText.value?.trim().orEmpty()
-                            if (pendingText.isNotBlank() && !isResultDelivered) {
-                                isResultDelivered = true
-                                onFinalResult(pendingText)
-                            }
                             _partialText.value = null
+                            scope.launch {
+                                try {
+                                    recognizer.stopRecognition()
+                                } catch (e: Exception) {
+                                    // Ignore
+                                }
+                                recognitionJob?.cancel()
+                                if (pendingText.isNotBlank() && !isResultDelivered) {
+                                    isResultDelivered = true
+                                    onFinalResult(pendingText)
+                                }
+                            }
                         }
                     }
                 }
@@ -127,26 +153,27 @@ class MlKitBasicSpeechEngine(
                 _isListening.value = false
                 val pendingText = _partialText.value?.trim().orEmpty()
                 _partialText.value = null
-                if (pendingText.isNotBlank() && !isResultDelivered) {
-                    isResultDelivered = true
-                    onFinalResult(pendingText)
-                } else if (!isUserStopping && !isResultDelivered) {
-                    onError(e.message ?: "Recognition failed")
+                scope.launch {
+                    try {
+                        recognizer.stopRecognition()
+                    } catch (ignore: Exception) {}
+                    if (pendingText.isNotBlank() && !isResultDelivered) {
+                        isResultDelivered = true
+                        onFinalResult(pendingText)
+                    } else if (!isUserStopping && !isResultDelivered) {
+                        onError(e.message ?: "Recognition failed")
+                    }
                 }
             }
         }
     }
 
     override fun stopListening() {
-        if (_isListening.value) {
+        if (_isListening.value || recognitionJob?.isActive == true) {
             _isListening.value = false
             isUserStopping = true
             val pendingText = _partialText.value?.trim().orEmpty()
-            if (pendingText.isNotBlank() && !isResultDelivered) {
-                Log.d(TAG, "User pressed stop; immediately delivering partial text: \"$pendingText\"")
-                isResultDelivered = true
-                currentOnFinalResult?.invoke(pendingText)
-            }
+            _partialText.value = null
             scope.launch {
                 try {
                     recognizer.stopRecognition()
@@ -154,6 +181,12 @@ class MlKitBasicSpeechEngine(
                     // Ignore
                 } catch (e: Exception) {
                     Log.w(TAG, "Error stopping recognition", e)
+                }
+                recognitionJob?.cancel()
+                if (pendingText.isNotBlank() && !isResultDelivered) {
+                    Log.d(TAG, "User pressed stop; delivering pending text after stopping: \"$pendingText\"")
+                    isResultDelivered = true
+                    currentOnFinalResult?.invoke(pendingText)
                 }
             }
         }
