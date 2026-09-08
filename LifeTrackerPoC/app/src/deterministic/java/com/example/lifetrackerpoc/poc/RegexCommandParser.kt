@@ -98,28 +98,40 @@ class RegexCommandParser : CommandParser {
             }
         }
 
-        // 3. Halve life: "Halve my life", "Halve Sarah's life", "Halve everyone's life"
-        val halvePattern = Regex(
-            """halve\s+(?<target>everyone's?|all|my|me|[a-zA-Z0-9]+(?:'s)?)(\s+life)?""",
+        // 3. Halve life: "Halve my life", "Halve Sarah's life", "Halve everyone's life", "each opponent loses half their life"
+        val halvePattern1 = Regex(
+            """halve\s+(?<target>everyone's?|all|my|me|each opponent's?|all opponents?'?|opponents?'?|[a-zA-Z0-9]+(?:'s)?)(\s+life)?""",
             RegexOption.IGNORE_CASE
         )
-        val halveMatch = halvePattern.find(trimmed)
-        if (halveMatch != null) {
-            val targetStr = halveMatch.groups["target"]?.value.orEmpty()
-            actions.add(MtgAction.HalveLife(resolveTarget(targetStr, speakerName, players)))
-            return actions
+        val halvePattern2 = Regex(
+            """(?<target>I|everyone|each opponent|all opponents|opponents|[a-zA-Z0-9]+)\s+(?:takes?|loses?)\s+half\s+(?:of\s+)?(?:their|his|her|my)?\s*life""",
+            RegexOption.IGNORE_CASE
+        )
+        for (pattern in listOf(halvePattern1, halvePattern2)) {
+            val match = pattern.find(trimmed)
+            if (match != null) {
+                val targetStr = match.groups["target"]?.value.orEmpty()
+                actions.add(MtgAction.HalveLife(resolveTarget(targetStr, speakerName, players)))
+                return actions
+            }
         }
 
-        // 4. Double life: "Double my life", "Double Sarah's life"
-        val doublePattern = Regex(
-            """double\s+(?<target>everyone's?|all|my|me|[a-zA-Z0-9]+(?:'s)?)(\s+life)?""",
+        // 4. Double life: "Double my life", "Double Sarah's life", "Sarah doubles her life"
+        val doublePattern1 = Regex(
+            """double\s+(?<target>everyone's?|all|my|me|each opponent's?|all opponents?'?|opponents?'?|[a-zA-Z0-9]+(?:'s)?)(\s+life)?""",
             RegexOption.IGNORE_CASE
         )
-        val doubleMatch = doublePattern.find(trimmed)
-        if (doubleMatch != null) {
-            val targetStr = doubleMatch.groups["target"]?.value.orEmpty()
-            actions.add(MtgAction.DoubleLife(resolveTarget(targetStr, speakerName, players)))
-            return actions
+        val doublePattern2 = Regex(
+            """(?<target>I|everyone|each opponent|all opponents|opponents|[a-zA-Z0-9]+)\s+doubles?\s+(?:their|his|her|my)?\s*life""",
+            RegexOption.IGNORE_CASE
+        )
+        for (pattern in listOf(doublePattern1, doublePattern2)) {
+            val match = pattern.find(trimmed)
+            if (match != null) {
+                val targetStr = match.groups["target"]?.value.orEmpty()
+                actions.add(MtgAction.DoubleLife(resolveTarget(targetStr, speakerName, players)))
+                return actions
+            }
         }
 
         // 5. Set life: "Set everyone's life to 2", "Set my life to 20", "Chris is at 15 life"
@@ -136,9 +148,11 @@ class RegexCommandParser : CommandParser {
             if (match != null) {
                 val targetStr = match.groups["target"]?.value.orEmpty()
                 val amountStr = match.groups["amount"]?.value.orEmpty()
-                val amount = parseNumber(amountStr) ?: 0
-                actions.add(MtgAction.SetLife(resolveTarget(targetStr, speakerName, players), amount))
-                return actions
+                val amount = parseNumber(amountStr)
+                if (amount != null) {
+                    actions.add(MtgAction.SetLife(resolveTarget(targetStr, speakerName, players), amount))
+                    return actions
+                }
             }
         }
 
@@ -156,9 +170,11 @@ class RegexCommandParser : CommandParser {
             if (match != null) {
                 val targetStr = match.groups["target"]?.value.orEmpty()
                 val amountStr = match.groups["amount"]?.value.orEmpty()
-                val amount = parseNumber(amountStr) ?: 1
-                actions.add(MtgAction.ModifyLife(resolveTarget(targetStr, speakerName, players), amount))
-                return actions
+                val amount = parseNumber(amountStr)
+                if (amount != null) {
+                    actions.add(MtgAction.ModifyLife(resolveTarget(targetStr, speakerName, players), amount))
+                    return actions
+                }
             }
         }
 
@@ -182,9 +198,11 @@ class RegexCommandParser : CommandParser {
             if (match != null) {
                 val targetStr = match.groups["target"]?.value.orEmpty()
                 val amountStr = match.groups["amount"]?.value.orEmpty()
-                val amount = parseNumber(amountStr) ?: 1
-                actions.add(MtgAction.ModifyLife(resolveTarget(targetStr, speakerName, players), -amount))
-                return actions
+                val amount = parseNumber(amountStr)
+                if (amount != null) {
+                    actions.add(MtgAction.ModifyLife(resolveTarget(targetStr, speakerName, players), -amount))
+                    return actions
+                }
             }
         }
 

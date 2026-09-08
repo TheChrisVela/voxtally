@@ -146,4 +146,28 @@ class RegexCommandParserTest {
         assertEquals("p2-id", action.targetId) // Sarah
         assertEquals(4, action.amount)
     }
+
+    @Test
+    fun testEachOpponentLosesHalfTheirLife() {
+        val actions = parser.parseTextToActions("each opponent loses half their life", "John", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.HalveLife
+        assertEquals(Target.Opponents, action.target)
+    }
+
+    @Test
+    fun testEveryoneLosesHalfTheirLife() {
+        val actions = parser.parseTextToActions("everyone loses half their life", "John", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.HalveLife
+        assertEquals(Target.All, action.target)
+    }
+
+    @Test
+    fun testILoseHalfMyLife() {
+        val actions = parser.parseTextToActions("I lose half my life", "Chris", players)
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.HalveLife
+        assertEquals(Target.Self, action.target)
+    }
 }
