@@ -80,6 +80,7 @@ class DslStreamParser(
                 val amount = abs(if (value != 0) value else 1)
                 MtgAction.ModifyLife(target, amount)
             }
+            "SET" -> MtgAction.SetLife(target, value)
             "HLV" -> MtgAction.HalveLife(target)
             "DBL" -> MtgAction.DoubleLife(target)
             "PSN" -> {

@@ -72,24 +72,61 @@ class GameViewModel : ViewModel() {
                     val playerMappings = currentPlayers.mapIndexed { idx, p -> "P${idx + 1}=${p.name}" }.joinToString(", ")
                     
                     val systemPrompt = """
-                        Parse MTG commands into DSL: ACT|TGT|VAL
-                        Actions: DMG, GN, HLV, DBL, PSN, CMD
-                        Targets: S(Self), P1..Pn, OPP, ALL
+                        You are a MTG life tracker DSL compiler.
+                        Output ONLY raw DSL lines. NEVER output markdown, bullets, or conversational text.
+
+                        DSL format: ACT|TGT|VAL
+                        Actions:
+                        - DMG: Damage or lose life
+                        - GN: Gain life
+                        - SET: Set life total directly
+                        - HLV: Halve life
+                        - DBL: Double life
+                        - PSN: Poison counters (NEVER use CMD for poison)
+                        - CMD: Commander combat damage only
+
+                        Targets: S (speaker), OPP (opponents), ALL, P1..Pn.
                         Speaker is S ($speakerName). Players: $playerMappings.
+
                         Examples:
-                        "I take 3 damage" -> DMG|S|3
-                        "I gain 5 life" -> GN|S|5
-                        "Halve my life" -> HLV|S
-                        "Double Sarah's life" -> DBL|P2
-                        "Give Mike 2 poison" -> PSN|P3|2
-                        "Sarah takes 4 commander damage from me" -> CMD|P2|4
-                        "Each opponent loses 1" -> DMG|OPP|1
+                        Command: "Chris has 3 poison counters"
+                        DSL: PSN|P1|3
+
+                        Command: "I take 3 damage"
+                        DSL: DMG|S|3
+
+                        Command: "I gain 5 life"
+                        DSL: GN|S|5
+
+                        Command: "Set everyone's life to 2"
+                        DSL: SET|ALL|2
+
+                        Command: "Set Chris's life to 20"
+                        DSL: SET|P1|20
+
+                        Command: "Halve my life"
+                        DSL: HLV|S
+
+                        Command: "Double Sarah's life"
+                        DSL: DBL|P2
+
+                        Command: "Give Mike 2 poison"
+                        DSL: PSN|P3|2
+
+                        Command: "Sarah takes 4 commander damage from me"
+                        DSL: CMD|P2|4
+
+                        Command: "Each opponent loses 1"
+                        DSL: DMG|OPP|1
                     """.trimIndent()
 
                     val baseRequest = generateContentRequest(
                         SystemInstruction(systemPrompt), 
-                        TextPart(text)
-                    ) { }
+                        TextPart("Command: \"$text\"\nDSL:")
+                    ) {
+                        temperature = 0.0f
+                        maxOutputTokens = 64
+                    }
 
                     val parser = DslStreamParser(currentPlayers, speakerName)
                     val rawDslBuilder = StringBuilder()
@@ -158,6 +195,7 @@ class GameViewModel : ViewModel() {
             val updatedPlayers = currentState.players.map { p ->
                 val targeted = when (action) {
                     is MtgAction.ModifyLife -> isPlayerTargeted(p, action.target, speakerName, currentState.players)
+                    is MtgAction.SetLife -> isPlayerTargeted(p, action.target, speakerName, currentState.players)
                     is MtgAction.HalveLife -> isPlayerTargeted(p, action.target, speakerName, currentState.players)
                     is MtgAction.DoubleLife -> isPlayerTargeted(p, action.target, speakerName, currentState.players)
                     is MtgAction.AddPoison -> isPlayerTargeted(p, action.target, speakerName, currentState.players)
@@ -169,6 +207,7 @@ class GameViewModel : ViewModel() {
                 } else {
                     when (action) {
                         is MtgAction.ModifyLife -> p.copy(life = p.life + action.amount)
+                        is MtgAction.SetLife -> p.copy(life = action.amount)
                         is MtgAction.HalveLife -> p.copy(life = floor(p.life / 2.0).toInt())
                         is MtgAction.DoubleLife -> p.copy(life = p.life * 2)
                         is MtgAction.AddPoison -> p.copy(poison = p.poison + action.amount)
@@ -205,6 +244,10 @@ class GameViewModel : ViewModel() {
                     val amt = kotlin.math.abs(action.amount)
                     val tgt = describeTarget(action.target, speakerName)
                     "  $label $amt -> [$tgt]"
+                }
+                is MtgAction.SetLife -> {
+                    val tgt = describeTarget(action.target, speakerName)
+                    "  Set life to ${action.amount} -> [$tgt]"
                 }
                 is MtgAction.HalveLife -> {
                     val tgt = describeTarget(action.target, speakerName)

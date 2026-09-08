@@ -165,6 +165,12 @@ class DslStreamParserTest {
                             is Target.All -> true
                             is Target.SpecificPlayer -> p.id == action.target.id
                         }
+                        is MtgAction.SetLife -> when (action.target) {
+                            is Target.Self -> p.name == speaker
+                            is Target.Opponents -> p.name != speaker
+                            is Target.All -> true
+                            is Target.SpecificPlayer -> p.id == action.target.id
+                        }
                         is MtgAction.HalveLife -> when (action.target) {
                             is Target.Self -> p.name == speaker
                             is Target.Opponents -> p.name != speaker
@@ -189,6 +195,7 @@ class DslStreamParserTest {
                     if (!targeted) p
                     else when (action) {
                         is MtgAction.ModifyLife -> p.copy(life = p.life + action.amount)
+                        is MtgAction.SetLife -> p.copy(life = action.amount)
                         is MtgAction.HalveLife -> p.copy(life = kotlin.math.floor(p.life / 2.0).toInt())
                         is MtgAction.DoubleLife -> p.copy(life = p.life * 2)
                         is MtgAction.AddPoison -> p.copy(poison = p.poison + action.amount)
@@ -208,13 +215,17 @@ class DslStreamParserTest {
         applyAction(MtgAction.ModifyLife(Target.Self, -7), "Chris")
         assertEquals(33, state.players.first { it.name == "Chris" }.life)
 
-        // Halve Chris's life: floor(33 / 2) = 16
-        applyAction(MtgAction.HalveLife(Target.Self), "Chris")
-        assertEquals(16, state.players.first { it.name == "Chris" }.life)
+        // Set Chris's life to 20
+        applyAction(MtgAction.SetLife(Target.Self, 20), "Chris")
+        assertEquals(20, state.players.first { it.name == "Chris" }.life)
 
-        // Double Chris's life: 16 * 2 = 32
+        // Halve Chris's life: floor(20 / 2) = 10
+        applyAction(MtgAction.HalveLife(Target.Self), "Chris")
+        assertEquals(10, state.players.first { it.name == "Chris" }.life)
+
+        // Double Chris's life: 10 * 2 = 20
         applyAction(MtgAction.DoubleLife(Target.Self), "Chris")
-        assertEquals(32, state.players.first { it.name == "Chris" }.life)
+        assertEquals(20, state.players.first { it.name == "Chris" }.life)
 
         // Add 3 poison to Mike
         applyAction(MtgAction.AddPoison(Target.SpecificPlayer("p3-id", "Mike"), 3), "Chris")
@@ -225,5 +236,31 @@ class DslStreamParserTest {
         val sarah = state.players.first { it.name == "Sarah" }
         assertEquals(36, sarah.life) // Life drops by 4
         assertEquals(4, sarah.commanderDamage["p1-id"]) // Commander damage recorded
+    }
+
+    @Test
+    fun testSetLifeDsl() {
+        val parser = DslStreamParser(players, "Sarah")
+        val actions = parser.processChunk("SET|ALL|2\n") + parser.finish()
+
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.SetLife
+        assertEquals(Target.All, action.target)
+        assertEquals(2, action.amount)
+    }
+
+    @Test
+    fun testPoisonWithMarkdownBulletsAndCommentary() {
+        // Sarah speaks: "Chris has three poison counters"
+        // Even if the model emits markdown formatting around it:
+        val parser = DslStreamParser(players, "Sarah")
+        val rawInput = "* **P1:** PSN|P1|3 (Chris has 3 poison counters)\n"
+        val actions = parser.processChunk(rawInput) + parser.finish()
+
+        assertEquals(1, actions.size)
+        val action = actions[0] as MtgAction.AddPoison
+        assertTrue(action.target is Target.SpecificPlayer)
+        assertEquals("Chris", (action.target as Target.SpecificPlayer).name)
+        assertEquals(3, action.amount)
     }
 }

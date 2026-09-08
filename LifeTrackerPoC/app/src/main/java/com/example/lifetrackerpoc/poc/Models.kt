@@ -25,6 +25,7 @@ sealed interface Target {
 
 sealed interface MtgAction {
     data class ModifyLife(val target: Target, val amount: Int) : MtgAction
+    data class SetLife(val target: Target, val amount: Int) : MtgAction
     data class HalveLife(val target: Target) : MtgAction
     data class DoubleLife(val target: Target) : MtgAction
     data class AddPoison(val target: Target, val amount: Int) : MtgAction
