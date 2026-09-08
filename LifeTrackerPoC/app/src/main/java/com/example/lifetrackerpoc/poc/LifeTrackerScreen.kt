@@ -23,6 +23,9 @@ import androidx.core.content.ContextCompat
 
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,8 +56,17 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
     var activeSpeaker by remember { mutableStateOf(state.players.firstOrNull()?.name ?: "Player 1") }
 
     val speechEngine = remember { SpeechEngineProvider.create(context.applicationContext) }
-    DisposableEffect(speechEngine) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, speechEngine) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                speechEngine.stopListening()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             speechEngine.destroy()
         }
     }
