@@ -10,6 +10,7 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerRequest
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,7 +47,7 @@ class MlKitBasicSpeechEngine(
     }
 
     override fun startListening(onFinalResult: (String) -> Unit, onError: (String) -> Unit) {
-        stopListening()
+        recognitionJob?.cancel()
         _isListening.value = true
         _partialText.value = null
 
@@ -76,7 +77,10 @@ class MlKitBasicSpeechEngine(
                             Log.e(TAG, "Error: ${response.e.message}", response.e)
                             _isListening.value = false
                             _partialText.value = null
-                            onError(response.e.message ?: "Speech recognition error")
+                            val errorMsg = response.e.message.orEmpty()
+                            if (!errorMsg.contains("cancel", ignoreCase = true)) {
+                                onError(response.e.message ?: "Speech recognition error")
+                            }
                         }
                         is SpeechRecognizerResponse.CompletedResponse -> {
                             Log.d(TAG, "Completed")
@@ -84,6 +88,8 @@ class MlKitBasicSpeechEngine(
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                Log.d(TAG, "Recognition job cancelled normally")
             } catch (e: Exception) {
                 Log.e(TAG, "Exception during speech recognition", e)
                 _isListening.value = false
@@ -99,18 +105,20 @@ class MlKitBasicSpeechEngine(
             scope.launch {
                 try {
                     recognizer.stopRecognition()
+                } catch (e: CancellationException) {
+                    // Ignore
                 } catch (e: Exception) {
                     Log.w(TAG, "Error stopping recognition", e)
                 }
             }
         }
-        recognitionJob?.cancel()
-        recognitionJob = null
     }
 
     override fun destroy() {
-        stopListening()
+        _isListening.value = false
         _partialText.value = null
+        recognitionJob?.cancel()
+        recognitionJob = null
         try {
             recognizer.close()
         } catch (e: Exception) {
