@@ -32,6 +32,9 @@ class SystemSpeechEngine(private val context: Context) : SpeechEngine {
     override val partialText: StateFlow<String?> = _partialText.asStateFlow()
 
     private var recognizer: SpeechRecognizer? = null
+    private var isUserStopping = false
+    private var isResultDelivered = false
+    private var currentOnFinalResult: ((String) -> Unit)? = null
 
     override fun startListening(onFinalResult: (String) -> Unit, onError: (String) -> Unit) {
         destroy()
@@ -44,6 +47,9 @@ class SystemSpeechEngine(private val context: Context) : SpeechEngine {
         recognizer = speechRecognizer
         _isListening.value = true
         _partialText.value = null
+        isUserStopping = false
+        isResultDelivered = false
+        currentOnFinalResult = onFinalResult
 
         speechRecognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { Log.d(TAG, "Ready for speech") }
@@ -54,9 +60,27 @@ class SystemSpeechEngine(private val context: Context) : SpeechEngine {
                 _isListening.value = false
             }
             override fun onError(error: Int) {
-                Log.e(TAG, "SpeechRecognizer error: $error")
+                Log.d(TAG, "SpeechRecognizer error: $error (isUserStopping=$isUserStopping, isResultDelivered=$isResultDelivered)")
                 _isListening.value = false
+                val pendingText = _partialText.value?.trim().orEmpty()
                 _partialText.value = null
+
+                if (pendingText.isNotBlank() && !isResultDelivered) {
+                    isResultDelivered = true
+                    currentOnFinalResult?.invoke(pendingText)
+                    return
+                }
+
+                if (isUserStopping ||
+                    isResultDelivered ||
+                    error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_CLIENT
+                ) {
+                    Log.d(TAG, "Ignoring benign/stop error: $error")
+                    return
+                }
+
                 onError("Speech recognition error code: $error")
             }
             override fun onResults(results: Bundle?) {
@@ -64,10 +88,9 @@ class SystemSpeechEngine(private val context: Context) : SpeechEngine {
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 val text = matches?.firstOrNull().orEmpty()
                 _partialText.value = text
-                if (text.isNotBlank()) {
+                if (text.isNotBlank() && !isResultDelivered) {
+                    isResultDelivered = true
                     onFinalResult(text)
-                } else {
-                    onError("No speech recognized.")
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -91,14 +114,32 @@ class SystemSpeechEngine(private val context: Context) : SpeechEngine {
     }
 
     override fun stopListening() {
-        _isListening.value = false
-        recognizer?.stopListening()
+        if (_isListening.value) {
+            _isListening.value = false
+            isUserStopping = true
+            val pending = _partialText.value?.trim().orEmpty()
+            if (pending.isNotBlank() && !isResultDelivered) {
+                isResultDelivered = true
+                currentOnFinalResult?.invoke(pending)
+            }
+            try {
+                recognizer?.stopListening()
+            } catch (e: Exception) {
+                Log.w(TAG, "Error stopping recognizer", e)
+            }
+        }
     }
 
     override fun destroy() {
         _isListening.value = false
         _partialText.value = null
-        recognizer?.destroy()
+        isUserStopping = true
+        currentOnFinalResult = null
+        try {
+            recognizer?.destroy()
+        } catch (e: Exception) {
+            Log.w(TAG, "Error destroying recognizer", e)
+        }
         recognizer = null
     }
 }
