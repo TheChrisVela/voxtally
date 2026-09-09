@@ -22,29 +22,7 @@ android {
         }
     }
 
-    flavorDimensions += "engine"
-    productFlavors {
-        create("llm") {
-            dimension = "engine"
-            manifestPlaceholders["appLabel"] = "Voxtally LLM"
-        }
-        create("deterministic") {
-            dimension = "engine"
-            applicationIdSuffix = ".fast"
-            manifestPlaceholders["appLabel"] = "Voxtally Fast"
-        }
-        create("hybrid") {
-            dimension = "engine"
-            applicationIdSuffix = ".hybrid"
-            manifestPlaceholders["appLabel"] = "Voxtally Hybrid"
-        }
-        create("adaptive") {
-            dimension = "engine"
-            applicationIdSuffix = ".adaptive"
-            manifestPlaceholders["appLabel"] = "Voxtally Adaptive"
-        }
-    }
-    
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -116,9 +94,6 @@ dependencies {
   // Added for LifeTracker PoC
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
   implementation("androidx.graphics:graphics-path:1.1.0")
-  "llmImplementation"(libs.mlkit.genai.prompt)
-  "llmImplementation"(libs.mlkit.genai.speech)
-  "hybridImplementation"(libs.mlkit.genai.prompt)
-  "adaptiveImplementation"(libs.mlkit.genai.prompt)
-  "adaptiveImplementation"(libs.mlkit.genai.speech)
+  implementation(libs.mlkit.genai.prompt)
+  implementation(libs.mlkit.genai.speech)
 }

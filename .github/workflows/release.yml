@@ -1,4 +1,4 @@
-name: Release Debug APKs
+name: Release Debug APK
 
 on:
   push:
@@ -25,29 +25,23 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build all debug APKs
+      - name: Build debug APK
         working-directory: LifeTrackerPoC
-        run: ./gradlew assembleAdaptiveDebug assembleLlmDebug assembleDeterministicDebug assembleHybridDebug
+        run: ./gradlew assembleDebug
 
-      - name: Rename APKs for release
+      - name: Rename APK for release
         working-directory: LifeTrackerPoC
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/adaptive/debug/app-adaptive-debug.apk release-apks/voxtally-adaptive-debug.apk
-          cp app/build/outputs/apk/llm/debug/app-llm-debug.apk release-apks/voxtally-llm-debug.apk
-          cp app/build/outputs/apk/deterministic/debug/app-deterministic-debug.apk release-apks/voxtally-deterministic-debug.apk
-          cp app/build/outputs/apk/hybrid/debug/app-hybrid-debug.apk release-apks/voxtally-hybrid-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-apks/voxtally-debug.apk
 
       - name: Run unit tests
         working-directory: LifeTrackerPoC
-        run: ./gradlew testAdaptiveDebugUnitTest testLlmDebugUnitTest testDeterministicDebugUnitTest testHybridDebugUnitTest
+        run: ./gradlew testDebugUnitTest
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: |
-            LifeTrackerPoC/release-apks/voxtally-adaptive-debug.apk
-            LifeTrackerPoC/release-apks/voxtally-llm-debug.apk
-            LifeTrackerPoC/release-apks/voxtally-deterministic-debug.apk
-            LifeTrackerPoC/release-apks/voxtally-hybrid-debug.apk
+            LifeTrackerPoC/release-apks/voxtally-debug.apk
