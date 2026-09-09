@@ -1,0 +1,51 @@
+name: Release Debug APKs
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build all debug APKs
+        working-directory: LifeTrackerPoC
+        run: ./gradlew assembleLlmDebug assembleDeterministicDebug assembleHybridDebug
+
+      - name: Rename APKs for release
+        working-directory: LifeTrackerPoC
+        run: |
+          mkdir -p release-apks
+          cp app/build/outputs/apk/llm/debug/app-llm-debug.apk release-apks/voxtally-llm-debug.apk
+          cp app/build/outputs/apk/deterministic/debug/app-deterministic-debug.apk release-apks/voxtally-deterministic-debug.apk
+          cp app/build/outputs/apk/hybrid/debug/app-hybrid-debug.apk release-apks/voxtally-hybrid-debug.apk
+
+      - name: Run unit tests
+        working-directory: LifeTrackerPoC
+        run: ./gradlew testLlmDebugUnitTest testDeterministicDebugUnitTest testHybridDebugUnitTest
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            LifeTrackerPoC/release-apks/voxtally-llm-debug.apk
+            LifeTrackerPoC/release-apks/voxtally-deterministic-debug.apk
+            LifeTrackerPoC/release-apks/voxtally-hybrid-debug.apk
