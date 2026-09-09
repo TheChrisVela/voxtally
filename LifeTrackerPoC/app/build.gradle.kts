@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.example.lifetrackerpoc"
+    namespace = "email.vela.voxtally"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.example.lifetrackerpoc"
+        applicationId = "email.vela.voxtally"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
