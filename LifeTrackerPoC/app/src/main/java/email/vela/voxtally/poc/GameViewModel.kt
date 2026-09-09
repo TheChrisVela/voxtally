@@ -14,7 +14,9 @@ import java.util.UUID
 import kotlin.math.floor
 
 class GameViewModel(
-    private val commandParser: CommandParser = CommandParserProvider.create()
+    private val commandParser: CommandParser = CommandParserProvider.create(),
+    private val aiCapabilityChecker: AiCapabilityChecker = AiCapabilityProvider.create(),
+    private val regexParser: RegexCommandParser = RegexCommandParser()
 ) : ViewModel() {
 
     companion object {
@@ -25,6 +27,62 @@ class GameViewModel(
     val state: StateFlow<GameState> = _state.asStateFlow()
 
     private val stateHistory = ArrayDeque<GameState>()
+
+    init {
+        checkAiCapability()
+    }
+
+    private fun checkAiCapability() {
+        viewModelScope.launch {
+            val capability = aiCapabilityChecker.checkStatus()
+            Log.d(TAG, "Startup AI capability check: ${capability.status} - ${capability.statusMessage}")
+            _state.update { current ->
+                current.copy(
+                    aiCapability = capability,
+                    // If AI is AVAILABLE, default to "With AI" (isDeterministicMode = false)
+                    // If AI is DOWNLOADABLE or UNAVAILABLE, default to "No AI" (isDeterministicMode = true)
+                    isDeterministicMode = (capability.status != AiModelStatus.AVAILABLE),
+                    showStartupDownloadPrompt = (capability.status == AiModelStatus.DOWNLOADABLE)
+                )
+            }
+        }
+    }
+
+    private fun startAiModelDownload() {
+        viewModelScope.launch {
+            _state.update { current ->
+                current.copy(
+                    showStartupDownloadPrompt = false,
+                    aiCapability = current.aiCapability.copy(
+                        status = AiModelStatus.DOWNLOADING,
+                        statusMessage = "Starting download..."
+                    )
+                )
+            }
+            try {
+                aiCapabilityChecker.downloadModel().collect { progressState ->
+                    _state.update { current ->
+                        val wasDownloading = current.aiCapability.status == AiModelStatus.DOWNLOADING
+                        val isNowAvailable = progressState.status == AiModelStatus.AVAILABLE
+                        current.copy(
+                            aiCapability = progressState,
+                            showDownloadCompletePrompt = wasDownloading && isNowAvailable
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error downloading model", e)
+                _state.update { current ->
+                    current.copy(
+                        aiCapability = current.aiCapability.copy(
+                            status = AiModelStatus.DOWNLOADABLE,
+                            statusMessage = "Download failed: ${e.message}"
+                        )
+                    )
+                }
+            }
+        }
+    }
 
     fun processIntent(intent: GameIntent) {
         when (intent) {
@@ -49,7 +107,21 @@ class GameViewModel(
             }
             is GameIntent.ShowError -> _state.update { it.copy(isLoading = false, errorMessage = intent.message) }
             is GameIntent.ClearError -> _state.update { it.copy(errorMessage = null) }
-            
+            is GameIntent.SetDeterministicMode -> {
+                _state.update { it.copy(isDeterministicMode = intent.enabled) }
+            }
+            is GameIntent.UpdateAiCapability -> {
+                _state.update { it.copy(aiCapability = intent.state) }
+            }
+            is GameIntent.TriggerAiModelDownload -> {
+                startAiModelDownload()
+            }
+            is GameIntent.DismissStartupDownloadPrompt -> {
+                _state.update { it.copy(showStartupDownloadPrompt = false) }
+            }
+            is GameIntent.DismissDownloadCompletePrompt -> {
+                _state.update { it.copy(showDownloadCompletePrompt = false) }
+            }
             is GameIntent.UndoLastAction -> {
                 if (stateHistory.isNotEmpty()) {
                     val previousState = stateHistory.removeLast()
@@ -66,9 +138,32 @@ class GameViewModel(
         // Save undo snapshot before applying stream actions
         stateHistory.addLast(_state.value)
 
+        val useNoAi = _state.value.isDeterministicMode || _state.value.aiCapability.status != AiModelStatus.AVAILABLE
+
         viewModelScope.launch {
             try {
                 val currentPlayers = _state.value.players
+
+                if (useNoAi) {
+                    // "No AI" Mode: Direct deterministic regex execution
+                    Log.d(TAG, "\"No AI\" mode active, routing directly to regex parser: \"$text\"")
+                    val regexActions = regexParser.parseTextToActions(text, speakerName, currentPlayers)
+                    if (regexActions.isNotEmpty()) {
+                        for (action in regexActions) {
+                            applyAction(action, speakerName)
+                        }
+                        val logText = formatLog(regexActions, "⚡ No AI (Regex)", text, speakerName)
+                        Log.d(TAG, logText)
+                        _state.update { it.copy(isLoading = false, lastLog = logText) }
+                    } else {
+                        if (stateHistory.isNotEmpty()) stateHistory.removeLast()
+                        processIntent(GameIntent.ShowError("Could not recognize command from \"$text\"."))
+                    }
+                    return@launch
+                }
+
+                // "With AI" Mode: On-Device Gemini Nano
+                Log.d(TAG, "\"With AI\" mode active, routing to commandParser: \"$text\"")
                 val actionsAccumulator = mutableListOf<MtgAction>()
                 var rawDetails = ""
                 var hasError: String? = null

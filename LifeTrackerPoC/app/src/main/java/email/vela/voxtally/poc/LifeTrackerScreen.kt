@@ -35,21 +35,69 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 @Composable
 fun LifeTrackerScreen(viewModel: GameViewModel) {
     val state by viewModel.state.collectAsState()
-    
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
+    if (state.showStartupDownloadPrompt) {
+        StartupDownloadPromptDialog(
+            onDownload = { viewModel.processIntent(GameIntent.TriggerAiModelDownload) },
+            onDismiss = { viewModel.processIntent(GameIntent.DismissStartupDownloadPrompt) }
+        )
+    }
+
+    if (state.showDownloadCompletePrompt) {
+        DownloadCompleteDialog(
+            onSwitchToAi = {
+                viewModel.processIntent(GameIntent.SetDeterministicMode(false))
+                viewModel.processIntent(GameIntent.DismissDownloadCompletePrompt)
+            },
+            onDismiss = { viewModel.processIntent(GameIntent.DismissDownloadCompletePrompt) }
+        )
+    }
+
+    if (showSettingsDialog) {
+        SettingsDialog(
+            state = state,
+            onDismiss = { showSettingsDialog = false },
+            onSetDeterministicMode = { enabled -> viewModel.processIntent(GameIntent.SetDeterministicMode(enabled)) },
+            onTriggerDownload = { viewModel.processIntent(GameIntent.TriggerAiModelDownload) }
+        )
+    }
+
+    val toggleMode = {
+        if (state.aiCapability.status == AiModelStatus.AVAILABLE) {
+            viewModel.processIntent(GameIntent.SetDeterministicMode(!state.isDeterministicMode))
+        } else {
+            showSettingsDialog = true
+        }
+    }
+
     if (state.isSetupPhase) {
         SetupScreen(
+            state = state,
+            onOpenSettings = { showSettingsDialog = true },
+            onToggleMode = toggleMode,
             onStartGame = { names, life ->
                 viewModel.processIntent(GameIntent.StartGame(names, life))
             }
         )
     } else {
-        TrackerScreen(state, viewModel)
+        TrackerScreen(
+            state = state,
+            viewModel = viewModel,
+            onOpenSettings = { showSettingsDialog = true },
+            onToggleMode = toggleMode
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
+fun TrackerScreen(
+    state: GameState,
+    viewModel: GameViewModel,
+    onOpenSettings: () -> Unit = {},
+    onToggleMode: () -> Unit = {}
+) {
     val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
     
@@ -133,8 +181,17 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("MTG AI Tracker") },
+                title = { Text("Voxtally") },
                 actions = {
+                    AiModeChip(
+                        state = state,
+                        onChipClick = onToggleMode
+                    )
+                    IconButton(
+                        onClick = onOpenSettings
+                    ) {
+                        Text("⚙️", fontSize = 18.sp)
+                    }
                     IconButton(
                         onClick = { viewModel.processIntent(GameIntent.UndoLastAction) },
                         enabled = !state.isLoading
@@ -463,7 +520,12 @@ fun TrackerScreen(state: GameState, viewModel: GameViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupScreen(onStartGame: (List<String>, Int) -> Unit) {
+fun SetupScreen(
+    state: GameState,
+    onOpenSettings: () -> Unit = {},
+    onToggleMode: () -> Unit = {},
+    onStartGame: (List<String>, Int) -> Unit
+) {
     var playerCount by remember { mutableStateOf(4) }
     var startingLife by remember { mutableStateOf(40) }
     
@@ -473,7 +535,18 @@ fun SetupScreen(onStartGame: (List<String>, Int) -> Unit) {
     
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Game Setup") })
+            TopAppBar(
+                title = { Text("Game Setup") },
+                actions = {
+                    AiModeChip(
+                        state = state,
+                        onChipClick = onToggleMode
+                    )
+                    IconButton(onClick = onOpenSettings) {
+                        Text("⚙️", fontSize = 18.sp)
+                    }
+                }
+            )
         }
     ) { paddingValues ->
         Column(
@@ -558,3 +631,231 @@ fun SetupScreen(onStartGame: (List<String>, Int) -> Unit) {
         }
     }
 }
+
+@Composable
+fun AiModeChip(
+    state: GameState,
+    onChipClick: () -> Unit
+) {
+    val (label, containerColor, contentColor) = when {
+        state.aiCapability.status == AiModelStatus.DOWNLOADING -> {
+            val progressText = if (state.aiCapability.downloadProgressBytes > 0) {
+                "${state.aiCapability.downloadProgressBytes / (1024 * 1024)} MB"
+            } else ""
+            Triple(
+                "⬇️ Downloading AI $progressText".trim(),
+                MaterialTheme.colorScheme.tertiaryContainer,
+                MaterialTheme.colorScheme.onTertiaryContainer
+            )
+        }
+        state.aiCapability.status == AiModelStatus.DOWNLOADABLE -> {
+            Triple(
+                "⬇️ AI Available",
+                MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        state.isDeterministicMode || state.aiCapability.status != AiModelStatus.AVAILABLE -> {
+            Triple(
+                "⚡ No AI",
+                MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        else -> {
+            Triple(
+                "🤖 With AI",
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+
+    Surface(
+        onClick = onChipClick,
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+fun SettingsDialog(
+    state: GameState,
+    onDismiss: () -> Unit,
+    onSetDeterministicMode: (Boolean) -> Unit,
+    onTriggerDownload: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Settings & AI Mode") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Hardware Status Section
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Hardware AI Status",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = when (state.aiCapability.status) {
+                                AiModelStatus.AVAILABLE -> "🟢 Gemini Nano Ready (On-Device AI Active)"
+                                AiModelStatus.DOWNLOADABLE -> "🟡 Gemini Nano Supported (Model ready to download)"
+                                AiModelStatus.DOWNLOADING -> "🔵 Gemini Nano is Downloading (${state.aiCapability.downloadProgressBytes / (1024 * 1024)} MB)"
+                                AiModelStatus.UNAVAILABLE -> "⚪ On-Device AI Unavailable (AICore not supported on this device)"
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                // Download Button if Downloadable
+                if (state.aiCapability.status == AiModelStatus.DOWNLOADABLE) {
+                    Button(
+                        onClick = onTriggerDownload,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Download On-Device AI (~1.5 GB)")
+                    }
+                }
+
+                // Progress if Downloading
+                if (state.aiCapability.status == AiModelStatus.DOWNLOADING) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Downloading Gemini Nano in background...", style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
+                // Mode Selection
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Voice Command Mode",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    val isAiAvailable = state.aiCapability.status == AiModelStatus.AVAILABLE
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (!state.isDeterministicMode && isAiAvailable) "With AI" else "No AI",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (!state.isDeterministicMode && isAiAvailable)
+                                    "Natural language understanding powered by on-device Gemini Nano."
+                                else
+                                    "Fast, template-based commands (e.g. \"I take 3 damage\").",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = !state.isDeterministicMode && isAiAvailable,
+                            onCheckedChange = { withAi ->
+                                onSetDeterministicMode(!withAi)
+                            },
+                            enabled = isAiAvailable
+                        )
+                    }
+
+                    if (!isAiAvailable) {
+                        Text(
+                            text = when (state.aiCapability.status) {
+                                AiModelStatus.DOWNLOADABLE -> "Download the AI model above to enable 'With AI' mode."
+                                AiModelStatus.DOWNLOADING -> "Currently downloading in background. Playing with 'No AI' in the meantime."
+                                else -> "Your device does not support on-device AI. 'No AI' mode is active."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
+fun StartupDownloadPromptDialog(
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("✨ On-Device AI Available") },
+        text = {
+            Text(
+                "Your device supports on-device Gemini Nano AI!\n\n" +
+                "Would you like to download the AI model (~1.5 GB) in the background? " +
+                "This enables natural language voice tracking.\n\n" +
+                "You can play right away using 'No AI' (fast commands) while it downloads."
+            )
+        },
+        confirmButton = {
+            Button(onClick = onDownload) {
+                Text("Download in Background")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Not Now (Use No AI)")
+            }
+        }
+    )
+}
+
+@Composable
+fun DownloadCompleteDialog(
+    onSwitchToAi: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🎉 AI Model Ready!") },
+        text = {
+            Text(
+                "Gemini Nano has finished downloading and is ready for real-time voice commands.\n\n" +
+                "Would you like to switch to 'With AI' mode now?"
+            )
+        },
+        confirmButton = {
+            Button(onClick = onSwitchToAi) {
+                Text("Switch to 'With AI'")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Keep 'No AI'")
+            }
+        }
+    )
+}
+

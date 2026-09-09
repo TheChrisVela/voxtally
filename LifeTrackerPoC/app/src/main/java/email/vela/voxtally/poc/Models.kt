@@ -40,7 +40,11 @@ data class GameState(
     val players: List<Player> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-    val lastLog: String? = null
+    val lastLog: String? = null,
+    val aiCapability: AiCapabilityState = AiCapabilityState(),
+    val isDeterministicMode: Boolean = true, // true = "No AI", false = "With AI"
+    val showStartupDownloadPrompt: Boolean = false,
+    val showDownloadCompletePrompt: Boolean = false
 )
 
 sealed interface Target {
@@ -67,5 +71,10 @@ sealed class GameIntent {
     data class ShowError(val message: String) : GameIntent()
     data object ClearError : GameIntent()
     data object UndoLastAction : GameIntent()
+    data class SetDeterministicMode(val enabled: Boolean) : GameIntent()
+    data class UpdateAiCapability(val state: AiCapabilityState) : GameIntent()
+    data object TriggerAiModelDownload : GameIntent()
+    data object DismissStartupDownloadPrompt : GameIntent()
+    data object DismissDownloadCompletePrompt : GameIntent()
 }
 
