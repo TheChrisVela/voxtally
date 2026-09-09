@@ -26,17 +26,22 @@ android {
     productFlavors {
         create("llm") {
             dimension = "engine"
-            manifestPlaceholders["appLabel"] = "MTG LLM"
+            manifestPlaceholders["appLabel"] = "Voxtally LLM"
         }
         create("deterministic") {
             dimension = "engine"
             applicationIdSuffix = ".fast"
-            manifestPlaceholders["appLabel"] = "MTG Fast"
+            manifestPlaceholders["appLabel"] = "Voxtally Fast"
         }
         create("hybrid") {
             dimension = "engine"
             applicationIdSuffix = ".hybrid"
-            manifestPlaceholders["appLabel"] = "MTG Hybrid"
+            manifestPlaceholders["appLabel"] = "Voxtally Hybrid"
+        }
+        create("adaptive") {
+            dimension = "engine"
+            applicationIdSuffix = ".adaptive"
+            manifestPlaceholders["appLabel"] = "Voxtally Adaptive"
         }
     }
     
@@ -114,4 +119,6 @@ dependencies {
   "llmImplementation"(libs.mlkit.genai.prompt)
   "llmImplementation"(libs.mlkit.genai.speech)
   "hybridImplementation"(libs.mlkit.genai.prompt)
+  "adaptiveImplementation"(libs.mlkit.genai.prompt)
+  "adaptiveImplementation"(libs.mlkit.genai.speech)
 }
