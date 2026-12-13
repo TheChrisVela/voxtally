@@ -7,7 +7,7 @@
 ## Checkpoints
 
 - [x] **C0:** Branch, Status Tracker & Draft PR Bootstrap
-- [ ] **C1:** Read-Only Security, Git History & Project-Isolation Scan
+- [x] **C1:** Read-Only Security, Git History & Project-Isolation Scan
 - [ ] **C2:** Working-Tree Sanitization, `.gitignore` & Config Templates
 - [ ] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
 - [ ] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
@@ -22,11 +22,12 @@
 
 ## HISTORY BLOCKERS
 
-_Pending C1 scan._
+- **None.** All git history scans (cross-project references, sensitive files `*.jks`/`*.keystore`/`local.properties`/`.env`/`*service-account*.json`/`google-services.json`) returned 0 hits.
+- **Git History Rewrite Required:** `NO`
 
 ## WORKING TREE FINDINGS
 
-_Pending C1 scan._
+- **None.** All working-tree scans (cross-project references, backend URLs, GCP/Firebase endpoints, local paths, `@gmail.com`, API/private keys) returned 0 hits.
 
 ## SDK & RUNTIME MATRIX
 
