@@ -9,7 +9,7 @@
 - [x] **C0:** Branch, Status Tracker & Draft PR Bootstrap
 - [x] **C1:** Read-Only Security, Git History & Project-Isolation Scan
 - [x] **C2:** Working-Tree Sanitization, `.gitignore` & Config Templates
-- [ ] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
+- [x] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
 - [ ] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
 - [ ] **C5:** Clean Build & Test Verification Gate
 - [ ] **C6:** Dependency License Check & Root `LICENSE`
@@ -29,6 +29,7 @@
 
 - **None.** All working-tree scans (cross-project references, backend URLs, GCP/Firebase endpoints, local paths, `@gmail.com`, API/private keys) returned 0 hits.
 - **C2 Hardening:** Added root [`.gitignore`](file:///home/antigravity/TheChrisVela/voxtally/.gitignore) covering `local.properties`, `.env`, `.env.*`, `*.jks`, `*.keystore`, `google-services.json`, `*service-account*.json`, `.gradle/`, `build/`, `.idea/` user files, and `.DS_Store`. Added [`LifeTrackerPoC/local.properties.example`](file:///home/antigravity/TheChrisVela/voxtally/LifeTrackerPoC/local.properties.example) with `sdk.dir` placeholder (no env vars used in Gradle/code).
+- **C3 Release/R8 Audit:** Confirmed no hardcoded `signingConfig`, `storeFile`, `storePassword`, `keyAlias`, or `keyPassword` in Gradle files. `isMinifyEnabled = false` in [`LifeTrackerPoC/app/build.gradle.kts`](file:///home/antigravity/TheChrisVela/voxtally/LifeTrackerPoC/app/build.gradle.kts) and no `proguard-rules.pro` file exists (no private package leaks or broken keep rules).
 
 ## SDK & RUNTIME MATRIX
 
