@@ -10,7 +10,7 @@
 - [x] **C1:** Read-Only Security, Git History & Project-Isolation Scan
 - [x] **C2:** Working-Tree Sanitization, `.gitignore` & Config Templates
 - [x] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
-- [ ] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
+- [x] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
 - [ ] **C5:** Clean Build & Test Verification Gate
 - [ ] **C6:** Dependency License Check & Root `LICENSE`
 - [ ] **C7:** Portfolio Showcase `README.md`
@@ -33,7 +33,15 @@
 
 ## SDK & RUNTIME MATRIX
 
-_Pending C4 audit._
+- **minSdk:** `26` (Android 8.0)
+- **targetSdk:** `36`
+- **compileSdk:** `36`
+- **Java / JVM Toolchain:** `17`
+- **Kotlin:** `2.0.0`
+- **ML Kit GenAI Prompt:** `com.google.mlkit:genai-prompt:1.0.0-beta4`
+- **ML Kit GenAI Speech Recognition:** `com.google.mlkit:genai-speech-recognition:1.0.0-alpha1`
+- **Serialization:** `org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3`
+- **Unsupported Device Fallback:** Verified in [`AiCapabilityProvider.kt`](file:///home/antigravity/TheChrisVela/voxtally/LifeTrackerPoC/app/src/main/java/email/vela/voxtally/poc/AiCapabilityProvider.kt) (`checkStatus()` catches exceptions and maps unsupported hardware to `AiModelStatus.UNAVAILABLE`), [`AdaptiveSpeechEngine.kt`](file:///home/antigravity/TheChrisVela/voxtally/LifeTrackerPoC/app/src/main/java/email/vela/voxtally/poc/AdaptiveSpeechEngine.kt) (falls back to standard Android speech recognition), and [`AdaptiveCommandParserTest.kt`](file:///home/antigravity/TheChrisVela/voxtally/LifeTrackerPoC/app/src/test/java/email/vela/voxtally/poc/AdaptiveCommandParserTest.kt) (tests AICore 606 / disconnect fallback).
 
 ## TEST RESULTS
 
