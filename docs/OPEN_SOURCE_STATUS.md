@@ -8,7 +8,7 @@
 
 - [x] **C0:** Branch, Status Tracker & Draft PR Bootstrap
 - [x] **C1:** Read-Only Security, Git History & Project-Isolation Scan
-- [ ] **C2:** Working-Tree Sanitization, `.gitignore` & Config Templates
+- [x] **C2:** Working-Tree Sanitization, `.gitignore` & Config Templates
 - [ ] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
 - [ ] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
 - [ ] **C5:** Clean Build & Test Verification Gate
@@ -28,6 +28,7 @@
 ## WORKING TREE FINDINGS
 
 - **None.** All working-tree scans (cross-project references, backend URLs, GCP/Firebase endpoints, local paths, `@gmail.com`, API/private keys) returned 0 hits.
+- **C2 Hardening:** Added root [`.gitignore`](file:///home/antigravity/TheChrisVela/voxtally/.gitignore) covering `local.properties`, `.env`, `.env.*`, `*.jks`, `*.keystore`, `google-services.json`, `*service-account*.json`, `.gradle/`, `build/`, `.idea/` user files, and `.DS_Store`. Added [`LifeTrackerPoC/local.properties.example`](file:///home/antigravity/TheChrisVela/voxtally/LifeTrackerPoC/local.properties.example) with `sdk.dir` placeholder (no env vars used in Gradle/code).
 
 ## SDK & RUNTIME MATRIX
 
