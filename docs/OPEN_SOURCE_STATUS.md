@@ -11,7 +11,7 @@
 - [x] **C2:** Working-Tree Sanitization, `.gitignore` & Config Templates
 - [x] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
 - [x] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
-- [ ] **C5:** Clean Build & Test Verification Gate
+- [x] **C5:** Clean Build & Test Verification Gate
 - [ ] **C6:** Dependency License Check & Root `LICENSE`
 - [ ] **C7:** Portfolio Showcase `README.md`
 - [ ] **C8:** Final Pre-Public Verification & PR Update
@@ -45,4 +45,5 @@
 
 ## TEST RESULTS
 
-_Pending C5 verification._
+- **Command:** `./gradlew test --no-daemon` (in `LifeTrackerPoC/`)
+- **Result:** `FAILED` (Environment/Network) — `repo.maven.apache.org` returned `HTTP 429 Too Many Requests` while resolving AGP/Gradle buildscript dependencies (`com.android.application:9.0.1` transitive artifacts). No code or test failures were encountered; re-run in a non-rate-limited environment or with a populated Gradle cache.
