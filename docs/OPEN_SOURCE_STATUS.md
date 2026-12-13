@@ -12,7 +12,7 @@
 - [x] **C3:** Gradle Release Config, Signing & R8/ProGuard Audit
 - [x] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
 - [x] **C5:** Clean Build & Test Verification Gate
-- [ ] **C6:** Dependency License Check & Root `LICENSE`
+- [x] **C6:** Dependency License Check & Root `LICENSE`
 - [ ] **C7:** Portfolio Showcase `README.md`
 - [ ] **C8:** Final Pre-Public Verification & PR Update
 
