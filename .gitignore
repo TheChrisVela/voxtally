@@ -1,0 +1,37 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+**/build/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local configuration & secrets
+local.properties
+**/local.properties
+!local.properties.example
+!**/local.properties.example
+.env
+.env.*
+!.env.example
+
+# Keystores & signing
+*.jks
+*.keystore
+
+# Google / Firebase credentials
+google-services.json
+**/google-services.json
+*service-account*.json
+
+# IDE user-specific files
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+
+# OS files
+.DS_Store
