@@ -13,7 +13,7 @@
 - [x] **C4:** Gemini Nano / Local SLM Fallback Resilience & Runtime Matrix
 - [x] **C5:** Clean Build & Test Verification Gate
 - [x] **C6:** Dependency License Check & Root `LICENSE`
-- [ ] **C7:** Portfolio Showcase `README.md`
+- [x] **C7:** Portfolio Showcase `README.md`
 - [ ] **C8:** Final Pre-Public Verification & PR Update
 
 ## CI Workflow Check (C0)
